@@ -39,6 +39,8 @@
   <h1>pointbloom</h1>
   <button id="choose">Choose photo</button>
   <label>Keep background <input id="keep" type="checkbox"></label>
+  <label>Cut-out reach <input id="reach" type="range" min="0" max="255" value="0"></label>
+  <small>Move right if parts are missing, left if background sneaks in.</small>
   <label>Fuzz <input id="fuzz" type="range" min="0" max="2" step="0.1" value="1"></label>
   <button id="add">Add text box</button>
   <fieldset id="editor" hidden>
@@ -56,6 +58,7 @@
 </aside>
 <script type="module">
 import { piece } from './piece.js';
+import { autoReach } from './depthcut.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gl'), art = piece(canvas);
@@ -107,12 +110,13 @@ async function analyse(file) {
     info.data.set([far.data[i * far.channels], alpha, 0, 255], i * 4);
     if (alpha > 127) covered++;
   }
-  return { rgb, info, found: covered / (w * h) };
+  const reach = autoReach(far.channels === 1 ? far.data : info.data.filter((_, i) => i % 4 === 0));
+  return { rgb, info, reach, found: covered / (w * h) };
 }
 
 function redraw() {
   if (!source) return;
-  art.setPicture(source.rgb, source.info, { keepBackground: $('keep').checked, fuzz: Number($('fuzz').value) });
+  art.setPicture(source.rgb, source.info, { keepBackground: $('keep').checked, fuzz: Number($('fuzz').value), reach: Number($('reach').value) });
 }
 
 async function open(file) {
@@ -121,7 +125,8 @@ async function open(file) {
   try {
     const next = await analyse(file);
     source = next;
-    const noSubject = next.found < 0.02;
+    $('reach').value = next.reach;
+    const noSubject = next.found < 0.02 && !next.reach;
     if (noSubject) $('keep').checked = true;
     redraw();
     $('drop').hidden = true;
@@ -145,6 +150,7 @@ addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('
 addEventListener('paste', e => open([...e.clipboardData.files][0]));
 $('keep').onchange = redraw;
 $('fuzz').onchange = redraw;
+$('reach').onchange = redraw;
 
 // ---- text boxes ----
 function select(t) {
@@ -211,7 +217,7 @@ async function pageSource() {
   const toURL = data => { const c = makeCanvas(data.width, data.height); c.getContext('2d').putImageData(data, 0, 0); return c.toDataURL('image/png'); };
   const saved = {
     rgb: toURL(source.rgb), info: toURL(source.info),
-    options: { keepBackground: $('keep').checked, fuzz: Number($('fuzz').value) }, texts,
+    options: { keepBackground: $('keep').checked, fuzz: Number($('fuzz').value), reach: Number($('reach').value) }, texts,
   };
   return `<!doctype html>
 <meta charset="utf-8">

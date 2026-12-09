@@ -72,10 +72,11 @@ export function piece(canvas) {
   let picture = null, texts = [], size = [2.4, 3];
 
   // rgb: photo pixels. info: red = depth, green = subject mask. Both ImageData of equal size.
-  function setPicture(rgb, info, { keepBackground, fuzz }) {
+  // reach: also treat pixels with depth > 255 - reach as subject.
+  function setPicture(rgb, info, { keepBackground, fuzz, reach = 0 }) {
     seed = 7;
     const { width: w, height: h } = rgb, unit = 3 / Math.max(w, h), out = shape();
-    const subject = (i, j) => i >= 0 && j >= 0 && i < w && j < h && info.data[(j * w + i) * 4 + 1] > 127;
+    const subject = (i, j) => i >= 0 && j >= 0 && i < w && j < h && (info.data[(j * w + i) * 4 + 1] > 127 || info.data[(j * w + i) * 4] > 255 - reach);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = (j * w + i) * 4, fg = subject(i, j);
       if (!fg && !keepBackground) continue;
