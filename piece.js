@@ -19,7 +19,7 @@ export function piece(canvas) {
   for (const [type, source] of [
     [gl.VERTEX_SHADER, `
       attribute vec3 position, colour; attribute vec2 motion;
-      uniform vec2 tilt, shift; uniform float time, halfHeight, aspect, pointSize, opacity, nudge;
+      uniform vec2 tilt, shift, centre; uniform float time, halfHeight, aspect, pointSize, opacity, nudge;
       varying vec4 tint;
       void main() {
         vec3 p = position + vec3(shift, 0.0);
@@ -31,7 +31,7 @@ export function piece(canvas) {
         c = cos(tilt.y); s = sin(tilt.y);
         p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z);
         float near = 6.0 / (6.0 - p.z);
-        gl_Position = vec4(p.x * near / (halfHeight * aspect), p.y * near / halfHeight, -p.z / 6.0 - nudge, 1.0);
+        gl_Position = vec4((p.x * near - centre.x) / (halfHeight * aspect), (p.y * near - centre.y) / halfHeight, -p.z / 6.0 - nudge, 1.0);
         gl_PointSize = pointSize * near;
         tint = vec4(colour, opacity * (motion.y > 0.0 ? 0.55 : 1.0));
       }`],
@@ -143,15 +143,23 @@ export function piece(canvas) {
     old.forEach(t => free(t.mesh));
   }
 
+  const state = { still: false, whole: false };         // still = no turning (while dragging text); whole = ignore zoom (while saving)
+  const cam = { zoom: 1, x: 0, y: 0 };
+  const reset = () => { Object.assign(cam, { zoom: 1, x: 0, y: 0 }); };
   const view = () => {
-    const aspect = canvas.width / canvas.height;
-    return { aspect, halfHeight: Math.max(size[1] / 2 + 0.55, (size[0] / 2 + 0.2) / aspect) };
+    const aspect = canvas.width / canvas.height, at = state.whole ? { zoom: 1, x: 0, y: 0 } : cam;
+    const halfHeight = Math.max(size[1] / 2 + 0.55, (size[0] / 2 + 0.2) / aspect) / at.zoom;
+    return { aspect, halfHeight, x: at.x, y: at.y };
+  };
+  // screen position -> -1..1 across the canvas, y up
+  const screen = (clientX, clientY) => {
+    const r = canvas.getBoundingClientRect();
+    return [(clientX - r.left) / r.width * 2 - 1, 1 - (clientY - r.top) / r.height * 2];
   };
   // screen position -> artwork coordinates on the text layer
   function locate(clientX, clientY) {
-    const r = canvas.getBoundingClientRect(), { aspect, halfHeight } = view(), near = 6 / 5.5;
-    return [((clientX - r.left) / r.width * 2 - 1) * halfHeight * aspect / near,
-            (1 - (clientY - r.top) / r.height * 2) * halfHeight / near];
+    const [u, v] = screen(clientX, clientY), { aspect, halfHeight, x, y } = view(), near = 6 / 5.5;
+    return [(u * halfHeight * aspect + x) / near, (v * halfHeight + y) / near];
   }
   const textAt = (x, y) => texts.findLast(t => Math.abs(x - t.at.x) < t.half[0] + 0.05 && Math.abs(y - t.at.y) < t.half[1])?.at;
 
@@ -167,21 +175,54 @@ export function piece(canvas) {
     gl.drawArrays(mode, 0, mesh.count);
   };
 
-  const state = { still: false };                       // still = no turning (while dragging text)
+  // zoom by `factor`, keeping the spot under `from` and moving it to `to` (client coordinates)
+  function move(from, to, factor) {
+    const [u, v] = screen(...from), [s, t] = screen(...to), before = view();
+    const px = u * before.halfHeight * before.aspect + before.x, py = v * before.halfHeight + before.y;
+    cam.zoom = Math.max(0.5, Math.min(8, cam.zoom * factor));
+    const { aspect, halfHeight } = view();
+    cam.x = Math.max(-size[0] / 2, Math.min(size[0] / 2, px - s * halfHeight * aspect));
+    cam.y = Math.max(-size[1] / 2, Math.min(size[1] / 2, py - t * halfHeight));
+  }
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const at = [e.clientX, e.clientY], pixels = e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+    move(at, at, Math.exp(-pixels * (e.ctrlKey ? 0.01 : 0.0015)));   // ctrlKey = trackpad pinch
+  }, { passive: false });
+  const held = new Map();                               // pointers pressed on the canvas: one drags, two pinch
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    held.set(e.pointerId, [e.clientX, e.clientY]);
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener('pointermove', e => {
+    const from = held.get(e.pointerId);
+    if (!from) return;
+    const to = [e.clientX, e.clientY], other = [...held].find(([id]) => id !== e.pointerId)?.[1];
+    held.set(e.pointerId, to);
+    if (state.still) return;                            // a text box is being dragged instead
+    if (!other) return move(from, to, 1);
+    const middle = a => [(a[0] + other[0]) / 2, (a[1] + other[1]) / 2];
+    const apart = a => Math.hypot(a[0] - other[0], a[1] - other[1]) || 1;
+    move(middle(from), middle(to), apart(to) / apart(from));
+  });
+  for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => held.delete(e.pointerId));
+  canvas.addEventListener('dblclick', e => { if (!textAt(...locate(e.clientX, e.clientY))) reset(); });
+
   const pointer = [0, 0], eased = [0, 0];
   canvas.addEventListener('pointermove', e => {
+    if (held.size) return;                              // no tilting while dragging, it fights the move
     const r = canvas.getBoundingClientRect();
     pointer[0] = (e.clientX - r.left) / r.width - 0.5; pointer[1] = (e.clientY - r.top) / r.height - 0.5;
   });
   canvas.addEventListener('pointerleave', () => pointer.fill(0));
 
-  requestAnimationFrame(function tick(now) {
-    requestAnimationFrame(tick);
+  function frame(now) {
     const ratio = Math.min(devicePixelRatio || 1, 2);
     const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
     if (!width || !height) return;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const time = now / 1000, { aspect, halfHeight } = view();
+    const time = now / 1000, { aspect, halfHeight, x, y } = view();
     for (const i of [0, 1]) eased[i] += ((state.still ? 0 : pointer[i]) - eased[i]) * 0.08;
     gl.viewport(0, 0, width, height);
     gl.depthMask(true);
@@ -190,6 +231,7 @@ export function piece(canvas) {
     gl.uniform1f(U('time'), time);
     gl.uniform1f(U('aspect'), aspect);
     gl.uniform1f(U('halfHeight'), halfHeight);
+    gl.uniform2f(U('centre'), x, y);
     const perUnit = height / (2 * halfHeight);
     const swing = state.still ? 0 : 0.09 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
     const tilt = [eased[0] * 0.6 + swing, eased[1] * 0.35];
@@ -204,7 +246,8 @@ export function piece(canvas) {
         draw(layer.mesh[pass], pass === 'dots' ? gl.POINTS : gl.LINES, pass === 'dots' ? 1 : 0.7, pass === 'dots' ? 0 : 0.002);
       }
     }
-  });
+  }
+  requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); frame(now); });
 
-  return { setPicture, setTexts, locate, textAt, state, size: () => size };
+  return { setPicture, setTexts, locate, textAt, state, cam, reset, frame, size: () => size };
 }

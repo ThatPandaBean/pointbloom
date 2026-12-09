@@ -8,7 +8,8 @@
   * { box-sizing: border-box }
   body { margin: 0; height: 100vh; height: 100dvh; display: flex; background: #000; color: #eee; font: 14px system-ui, sans-serif }
   #stage { position: relative; flex: 1; min-width: 0; min-height: 0 }
-  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
+  canvas:active { cursor: grabbing }
   #drop { position: absolute; inset: 16px; display: grid; place-content: center; gap: 8px; text-align: center; border: 2px dashed #666; border-radius: 16px; cursor: pointer }
   #drop.over, #drop:hover { border-color: #e6739f; background: #1a0b11 }
   #drop .hover, #drop:hover .idle { display: none }
@@ -70,7 +71,9 @@
     <label>Color <input id="colour" type="color"></label>
     <button id="remove">Delete text box</button>
   </fieldset>
-  <small>Drag text on the picture to move it.</small>
+  <small>Scroll or pinch to zoom. Drag the picture to move around, or drag text to move it.</small>
+  <button id="reset">Reset view</button>
+  <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
   <button id="png" disabled>Save picture (PNG)</button>
   <button id="video" disabled>Save video (6 s)</button>
   <button id="html" disabled>Save animated page (HTML)</button>
@@ -164,6 +167,7 @@ async function open(file) {
   try {
     const next = await analyse(file);
     source = next;
+    art.reset();
     $('reach').value = next.reach;
     const noSubject = next.found < 0.02 && !next.reach;
     if (noSubject) $('shape').value = 'round';
@@ -203,7 +207,8 @@ function select(t) {
   if (t) for (const key of ['text', 'size', 'colour']) $(key).value = t[key];
 }
 $('add').onclick = () => {
-  const t = { text: 'Your text', x: 0, y: art.size()[1] / 2 + 0.2 - texts.length % 4 * 0.35, size: 0.3, colour: '#e0487c' };
+  const moved = art.cam.zoom !== 1 || art.cam.x || art.cam.y;   // zoomed or moved: put it where the user is looking
+  const t = { text: 'Your text', x: moved ? art.cam.x : 0, y: moved ? art.cam.y : art.size()[1] / 2 + 0.2 - texts.length % 4 * 0.35, size: 0.3, colour: '#e0487c' };
   texts.push(t); art.setTexts(texts); select(t);
   $('drop').hidden = true;
   $('text').select();
@@ -220,19 +225,20 @@ $('remove').onclick = () => {
 
 let drag = null;
 canvas.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || e.button) return;
   const [x, y] = art.locate(e.clientX, e.clientY), t = art.textAt(x, y);
   select(t || null);
   if (!t) return;
   drag = { t, dx: t.x - x, dy: t.y - y };
   art.state.still = true;
-  canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove', e => {
-  if (!drag) return;
+  if (!drag || !e.isPrimary) return;
   const [x, y] = art.locate(e.clientX, e.clientY);
   drag.t.x = x + drag.dx; drag.t.y = y + drag.dy;
 });
-for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, () => { drag = null; art.state.still = false; });
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (e.isPrimary) { drag = null; art.state.still = false; } });
+$('reset').onclick = art.reset;
 
 // ---- saving ----
 function download(blob, name) {
@@ -240,7 +246,14 @@ function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-$('png').onclick = () => canvas.toBlob(blob => download(blob, 'pointbloom.png'));
+// saves show the whole picture unless the box is ticked
+$('png').onclick = () => {
+  const was = art.state.whole;
+  art.state.whole = was || !$('crop').checked;
+  art.frame(performance.now());                        // draw now, so toBlob copies exactly this view
+  canvas.toBlob(blob => download(blob, 'pointbloom.png'));
+  art.state.whole = was;
+};
 
 $('video').onclick = () => {
   const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
@@ -248,10 +261,13 @@ $('video').onclick = () => {
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }), parts = [];
   recorder.ondataavailable = e => parts.push(e.data);
   recorder.onstop = () => {
+    art.state.whole = false;
     download(new Blob(parts, { type }), `pointbloom.${type.includes('mp4') ? 'mp4' : 'webm'}`);
     $('video').disabled = false; say('');
   };
   $('video').disabled = true; say('Recording 6 seconds, keep this tab open...');
+  art.state.whole = !$('crop').checked;
+  art.frame(performance.now());
   recorder.start();
   setTimeout(() => recorder.stop(), 6000);
 };
@@ -262,13 +278,14 @@ async function pageSource() {
   const saved = {
     rgb: toURL(source.rgb), info: toURL(source.info),
     options: { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) }, texts,
+    view: $('crop').checked ? art.cam : null,
   };
   return `<!doctype html>
 <!-- Drawing code from pointbloom, Copyright 2026 ThatPandaBean. PolyForm Noncommercial 1.0.0: https://polyformproject.org/licenses/noncommercial/1.0.0 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pointbloom</title>
-<style>body{margin:0;background:#000;overflow:hidden}canvas{position:fixed;top:0;left:0;width:100vw;height:100vh}</style>
+<style>body{margin:0;background:#000;overflow:hidden}canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;touch-action:none}</style>
 <canvas></canvas>
 <script type="module">
 const piece = ${piece.toString()};
@@ -282,6 +299,7 @@ const read = async src => {
 const art = piece(document.querySelector('canvas'));
 art.setPicture(await read(saved.rgb), await read(saved.info), saved.options);
 art.setTexts(saved.texts);
+Object.assign(art.cam, saved.view);
 <\/script>`;
 }
 $('html').onclick = async () => download(new Blob([await pageSource()], { type: 'text/html' }), 'pointbloom.html');

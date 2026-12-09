@@ -2,7 +2,7 @@
 
 **Try it: https://pointbloom-tau.vercel.app**
 
-Drop in a photo and it becomes fuzzy, moving point art. Add text boxes, drag them where you want, and save the result as a picture, a short video or a self-contained web page.
+Drop in a photo and it becomes fuzzy, moving point art. Add text boxes, drag them where you want, and save the result as a picture, a short video or a self-contained web page. Scroll or pinch to zoom and drag to move around; saves show the whole picture unless you tick "Save only the zoomed view".
 
 The AI runs in your browser. There is no server, no account and no API key, and your photo is not uploaded.
 
