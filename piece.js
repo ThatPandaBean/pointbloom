@@ -85,12 +85,12 @@ export function piece(canvas) {
       if (rand() > fade) continue;
       const depth = info.data[k] / 255;
       const z = fg ? -0.25 + 0.7 * depth : -0.45 + 0.5 * depth;
-      const p = [(i - w / 2 + rnd(-0.5, 0.5)) * unit, (h / 2 - j + rnd(-0.5, 0.5)) * unit, z];
-      const dim = (fg ? 1.05 : 0.7) * rnd(0.93, 1.07);
+      const p = [(i - w / 2 + rnd(-0.25, 0.25)) * unit, (h / 2 - j + rnd(-0.25, 0.25)) * unit, z];
+      const dim = (fg ? 1.05 : 0.7) * rnd(0.97, 1.03);
       const c = [0, 1, 2].map(q => Math.min(1, rgb.data[k + q] / 255 * dim));
       out.dot(p, c);
       const edge = fg && !(subject(i - 3, j) && subject(i + 3, j) && subject(i, j - 3) && subject(i, j + 3));
-      if (rand() < fuzz * (edge ? 0.35 : fg ? 0.012 : 0.004)) {
+      if (rand() < fuzz * (edge ? 0.22 : fg ? 0.006 : 0.002)) {
         const len = edge ? rnd(0.03, 0.09) : rnd(0.02, 0.05), a = rnd(0, TAU);
         out.hair(p, [Math.cos(a) * len, Math.sin(a) * len, len * 0.5], c, toward(c, [1, 0.97, 0.93], edge ? 0.55 : 0.3));
       }
@@ -182,7 +182,7 @@ export function piece(canvas) {
     gl.uniform1f(U('aspect'), aspect);
     gl.uniform1f(U('halfHeight'), halfHeight);
     // dots must overlap: 1.9x the on-screen spacing of source pixels
-    gl.uniform1f(U('pointSize'), Math.max(1.5, 1.9 * (3 / 700) * height / (2 * halfHeight)));
+    gl.uniform1f(U('pointSize'), Math.max(1.5, 1.7 * (3 / 960) * height / (2 * halfHeight)));
     const swing = state.still ? 0 : 0.14 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
     const tilt = [eased[0] * 0.6 + swing, eased[1] * 0.35];
     const layers = [picture && { mesh: picture, shift: [0, 0] }, ...texts.map(t => ({ mesh: t.mesh, shift: [t.at.x, t.at.y] }))].filter(Boolean);

@@ -89,9 +89,10 @@ const makeCanvas = (w, h) => Object.assign(document.createElement('canvas'), { w
 async function analyse(file) {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
     .catch(() => { throw new Error('That file is not a picture this browser can open (try JPG or PNG).'); });
-  const scale = 700 / Math.max(bitmap.width, bitmap.height);   // small photos are scaled up, or the dots leave gaps
+  const longSide = Math.max(bitmap.width, bitmap.height), scale = 960 / longSide;   // small photos are scaled up, or the dots leave gaps
   const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale));
   const photo = makeCanvas(w, h), g = photo.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
   g.drawImage(bitmap, 0, 0, w, h);
   const rgb = g.getImageData(0, 0, w, h);
 
@@ -111,7 +112,7 @@ async function analyse(file) {
     if (alpha > 127) covered++;
   }
   const reach = autoReach(far.channels === 1 ? far.data : info.data.filter((_, i) => i % 4 === 0));
-  return { rgb, info, reach, found: covered / (w * h) };
+  return { rgb, info, reach, small: longSide < 700, found: covered / (w * h) };
 }
 
 function redraw() {
@@ -131,7 +132,8 @@ async function open(file) {
     redraw();
     $('drop').hidden = true;
     for (const id of ['png', 'video', 'html']) $(id).disabled = false;
-    say(noSubject ? 'No clear subject found, so the background is kept.' : '');
+    say(next.small ? 'This photo is small, so the art will look soft. Use the original for more detail.'
+      : noSubject ? 'No clear subject found, so the background is kept.' : '');
   } catch (error) {
     console.error(error);
     say(`Could not process that photo: ${error.message}`);
