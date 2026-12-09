@@ -23,6 +23,11 @@
   label { display: flex; align-items: center; justify-content: space-between; gap: 8px }
   fieldset { border: 1px solid #333; border-radius: 8px; display: flex; flex-direction: column; gap: 8px }
   small { color: #999 }
+  #faq { margin-top: auto; border: 1px solid #333; border-radius: 8px; padding: 10px; color: #bbb; font-size: 12px }
+  #faq h2 { margin: 0 0 4px; font-size: 13px; color: #eee }
+  #faq summary { cursor: pointer; padding: 4px 0; color: #ddd }
+  #faq p { margin: 2px 0 8px }
+  #faq a { color: #e6739f }
   @media (max-width: 700px) { body { flex-direction: column } aside { width: auto; max-height: 45% } }
 </style>
 </head>
@@ -58,6 +63,23 @@
   <button id="video" disabled>Save video (6 s)</button>
   <button id="html" disabled>Save animated page (HTML)</button>
   <small>First photo downloads about 70 MB of AI models. They are cached after that.</small>
+  <section id="faq">
+    <h2>Questions and disclaimer</h2>
+    <details><summary>Does it use AI?</summary>
+      <p>Yes. Two models run in your browser: one estimates depth and one finds the main subject. They do not generate new images. The dots are drawn by ordinary code.</p></details>
+    <details><summary>Is my photo uploaded?</summary>
+      <p>No. It is processed on your device. The app does download its code from Vercel and jsDelivr and its models from Hugging Face, and those services can see normal connection details such as your IP address. There are no accounts, ads or analytics in the app.</p></details>
+    <details><summary>Is it harmful?</summary>
+      <p>It is a web page: nothing to install and no sign-in. It can use a lot of memory and data (about 70 MB the first time), so old phones may slow down or reload. It comes as is, with no warranty.</p></details>
+    <details><summary>Does it cost anything?</summary>
+      <p>No. It is free and needs no API key.</p></details>
+    <details><summary>Are the results accurate?</summary>
+      <p>Not always. It can miss parts of a subject or keep some background.</p></details>
+    <details><summary>What is the license?</summary>
+      <p>The code is under <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>: noncommercial use only. The models and library have their own licenses. <a href="https://github.com/ThatPandaBean/pointbloom" target="_blank" rel="noopener">Source code</a>.</p></details>
+    <details><summary>Which photos can I use?</summary>
+      <p>Only ones you have the right to use. Ask before sharing pictures of other people.</p></details>
+  </section>
 </aside>
 <script type="module">
 import { piece } from './piece.js';
