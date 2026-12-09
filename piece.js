@@ -69,7 +69,8 @@ export function piece(canvas) {
   const bake = s => ({ dots: upload(s.dots), hairs: upload(s.hairs) });
   const free = m => { if (m) { gl.deleteBuffer(m.dots.id); gl.deleteBuffer(m.hairs.id); } };
 
-  let picture = null, texts = [], size = [2.4, 3];
+  let picture = null, texts = [], size = [2.4, 3], background = [0, 0, 0];
+  const setBackground = h => { background = hex(h); };
 
   // rgb: photo pixels. info: red = depth, green = subject mask. Both ImageData of equal size.
   // round: the whole scene in a soft ragged oval. Otherwise only the subject is kept.
@@ -110,7 +111,7 @@ export function piece(canvas) {
 
   function buildText(t) {
     seed = 11;
-    const px = 110, font = `${px}px "Segoe Script", "Snell Roundhand", "STXingkai", "Xingkai SC", "KaiTi", cursive`;
+    const px = 110, family = t.font ? `"${t.font}", ` : '', font = `${px}px ${family}"Segoe Script", "Snell Roundhand", "STXingkai", "Xingkai SC", "KaiTi", cursive`;
     const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
     g.font = font;
     c.width = Math.ceil(g.measureText(t.text || ' ').width) + px; c.height = px * 2;
@@ -135,7 +136,7 @@ export function piece(canvas) {
   function setTexts(list) {
     const old = new Map(texts.map(t => [t.key, t]));
     texts = list.map(t => {
-      const key = JSON.stringify([t.text, t.size, t.colour]);
+      const key = JSON.stringify([t.text, t.size, t.colour, t.font]);
       const built = old.get(key) || buildText(t);
       old.delete(key);
       return Object.assign(built, { key, at: t });
@@ -217,8 +218,9 @@ export function piece(canvas) {
   });
   canvas.addEventListener('pointerleave', () => pointer.fill(0));
 
-  function frame(now) {
-    const ratio = Math.min(devicePixelRatio || 1, 2);
+  // scale > 1 draws bigger than the screen, for saving a large picture
+  function frame(now, scale = 1) {
+    const ratio = Math.min(devicePixelRatio || 1, 2) * scale;
     const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
     if (!width || !height) return;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
@@ -226,7 +228,7 @@ export function piece(canvas) {
     for (const i of [0, 1]) eased[i] += ((state.still ? 0 : pointer[i]) - eased[i]) * 0.08;
     gl.viewport(0, 0, width, height);
     gl.depthMask(true);
-    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.clearColor(...background, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
     gl.uniform1f(U('time'), time);
     gl.uniform1f(U('aspect'), aspect);
@@ -242,12 +244,21 @@ export function piece(canvas) {
       for (const layer of layers) {
         gl.uniform2f(U('tilt'), tilt[0], tilt[1]);
         gl.uniform2f(U('shift'), layer.shift[0], layer.shift[1]);
-        gl.uniform1f(U('pointSize'), Math.max(1.5, (layer.mesh.dot || 1.7 * 3 / 960) * perUnit));
+        gl.uniform1f(U('pointSize'), Math.max(1.5 * scale, (layer.mesh.dot || 1.7 * 3 / 960) * perUnit));
         draw(layer.mesh[pass], pass === 'dots' ? gl.POINTS : gl.LINES, pass === 'dots' ? 1 : 0.7, pass === 'dots' ? 0 : 0.002);
       }
     }
   }
+  // biggest scale (up to 4) this device can draw: viewport limit, and at most about 36 million pixels
+  function maxScale() {
+    const [mw, mh] = gl.getParameter(gl.MAX_VIEWPORT_DIMS), r = Math.min(devicePixelRatio || 1, 2);
+    const w = canvas.clientWidth * r, h = canvas.clientHeight * r;
+    return Math.max(1, Math.min(4, Math.floor(Math.min(mw / w, mh / h, Math.sqrt(36e6 / (w * h))))));
+  }
+  const centre = () => { const r = canvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const zoom = factor => { const c = centre(); move(c, c, factor); };
+  const pan = (dx, dy) => { const c = centre(); move(c, [c[0] + dx, c[1] + dy], 1); };   // moves the picture by dx, dy screen pixels
   requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); frame(now); });
 
-  return { setPicture, setTexts, locate, textAt, state, cam, reset, frame, size: () => size };
+  return { setPicture, setTexts, locate, textAt, state, cam, reset, frame, zoom, pan, maxScale, setBackground, size: () => size };
 }

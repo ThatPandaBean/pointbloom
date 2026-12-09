@@ -5,17 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pointbloom: turn a photo into point art</title>
 <style>
+  @font-face { font-family: 'Dancing Script'; src: url(fonts/dancing-script.woff2) format('woff2') }
+  @font-face { font-family: 'Caveat'; src: url(fonts/caveat.woff2) format('woff2') }
+  @font-face { font-family: 'Playfair Display'; src: url(fonts/playfair-display.woff2) format('woff2') }
+  @font-face { font-family: 'Inter'; src: url(fonts/inter.woff2) format('woff2') }
   * { box-sizing: border-box }
   body { margin: 0; height: 100vh; height: 100dvh; display: flex; background: #000; color: #eee; font: 14px system-ui, sans-serif }
   #stage { position: relative; flex: 1; min-width: 0; min-height: 0 }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
   canvas:active { cursor: grabbing }
-  #drop { position: absolute; inset: 16px; display: grid; place-content: center; gap: 8px; text-align: center; border: 2px dashed #666; border-radius: 16px; cursor: pointer }
+  #drop { position: absolute; inset: 16px; display: grid; place-content: center; gap: 8px; text-align: center; border: 2px dashed #666; border-radius: 16px; cursor: pointer; background: #0b0b0c }
   #drop.over, #drop:hover { border-color: #e6739f; background: #1a0b11 }
   #drop .hover, #drop:hover .idle { display: none }
   #drop:hover .hover { display: inline }
   #drop[hidden], [hidden] { display: none !important }
-  #status { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; padding: 0 12px; color: #ccc; pointer-events: none }
+  #status { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; max-width: 90%; text-align: center; padding: 4px 12px; border-radius: 8px; background: #000c; color: #ddd; pointer-events: none }
+  #status:empty { display: none }
   aside { width: 270px; padding: 16px; overflow-y: auto; background: #121214; display: flex; flex-direction: column; gap: 12px }
   h1 { margin: 0; font-size: 18px }
   button, select, input[type=text] { font: inherit; color: inherit; background: #222227; border: 1px solid #444; border-radius: 8px; padding: 8px }
@@ -24,6 +29,11 @@
   label { display: flex; align-items: center; justify-content: space-between; gap: 8px }
   fieldset { border: 1px solid #333; border-radius: 8px; display: flex; flex-direction: column; gap: 8px }
   small { color: #999 }
+  .row { display: flex; gap: 8px }
+  .row > * { flex: 1; min-width: 0 }
+  .swatches { display: flex; gap: 6px; align-items: center }
+  .swatch { width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 2px solid #777 }
+  .swatches input[type=color] { width: 36px; height: 26px; padding: 0; border: 1px solid #444; border-radius: 6px; background: none; cursor: pointer }
   /* drawn by us, so every browser shows the same round handle */
   input[type=range] { -webkit-appearance: none; appearance: none; width: 130px; height: 18px; margin: 0; background: transparent; cursor: pointer }
   input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: #55555f }
@@ -58,22 +68,31 @@
 </main>
 <aside>
   <h1>pointbloom</h1>
-  <button id="choose">Choose photo</button>
+  <div class="row"><button id="choose">Choose photo</button><button id="example">Try an example</button></div>
+  <div class="row"><button id="open">Open project</button><button id="saveproject" disabled>Save project</button></div>
+  <input id="projectfile" type="file" accept=".json,application/json" hidden>
   <label>Shape <select id="shape"><option value="round">Round frame</option><option value="cut">Cut-out</option></select></label>
   <label>Cut-out reach <input id="reach" type="range" min="0" max="255" value="0" disabled></label>
   <small>For cut-out: move right if parts are missing, left if background sneaks in.</small>
   <label>Fuzz <input id="fuzz" type="range" min="0" max="2" step="0.1" value="1"></label>
+  <label>Background <span class="swatches">
+    <button id="bgblack" class="swatch" style="background:#000" aria-label="Black background"></button>
+    <button id="bgwhite" class="swatch" style="background:#fff" aria-label="White background"></button>
+    <input id="bg" type="color" value="#000000" aria-label="Background color"></span></label>
   <button id="add">Add text box</button>
+  <div class="row"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
   <fieldset id="editor" hidden>
     <legend>Selected text</legend>
     <input id="text" type="text" aria-label="Text" maxlength="60">
+    <label>Font <select id="font"><option value="">Script (your device)</option><option>Dancing Script</option><option>Caveat</option><option>Playfair Display</option><option>Inter</option></select></label>
     <label>Size <input id="size" type="range" min="0.1" max="0.7" step="0.02"></label>
     <label>Color <input id="colour" type="color"></label>
     <button id="remove">Delete text box</button>
   </fieldset>
-  <small>Scroll or pinch to zoom. Drag the picture to move around, or drag text to move it.</small>
+  <small>Scroll or pinch to zoom. Drag the picture to move around, or drag text to move it. Keys: arrows move the picture (or the selected text), + and - zoom, 0 resets, Ctrl+Z undoes.</small>
   <button id="reset">Reset view</button>
   <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
+  <label>PNG size <select id="scale"><option value="1">1x (screen size)</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <button id="png" disabled>Save picture (PNG)</button>
   <button id="video" disabled>Save video (6 s)</button>
   <button id="html" disabled>Save animated page (HTML)</button>
@@ -86,12 +105,16 @@
       <p>No. It is processed on your device. The app does download its code from Vercel and jsDelivr and its models from Hugging Face, and those services can see normal connection details such as your IP address. There are no accounts, ads or analytics in the app.</p></details>
     <details><summary>Is it harmful?</summary>
       <p>It is a web page: nothing to install and no sign-in. It can use a lot of memory and data (about 70 MB the first time), so old phones may slow down or reload. It comes as is, with no warranty.</p></details>
+    <details><summary>Is my work saved?</summary>
+      <p>Your text boxes and settings are kept in this browser, so a refresh does not lose them. The photo is not: use Save project to keep it. <button id="forget">Clear saved text and settings</button></p></details>
     <details><summary>Does it cost anything?</summary>
       <p>No. It is free and needs no API key.</p></details>
     <details><summary>Are the results accurate?</summary>
       <p>Not always. It can miss parts of a subject or keep some background.</p></details>
     <details><summary>What is the license?</summary>
-      <p>The code is under <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>: noncommercial use only. The models and library have their own licenses. <a href="https://github.com/ThatPandaBean/pointbloom" target="_blank" rel="noopener">Source code</a>.</p></details>
+      <p>The code is under <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a>: noncommercial use only. The models, library and fonts have their own licenses (the fonts are under the SIL Open Font License and come from this site). <a href="https://github.com/ThatPandaBean/pointbloom" target="_blank" rel="noopener">Source code</a>.</p></details>
+    <details><summary>Where is the example photo from?</summary>
+      <p>"Cat portrait" by Anton Petrov, <a href="https://commons.wikimedia.org/wiki/File:Cat_portrait_(Unsplash).jpg" target="_blank" rel="noopener">Wikimedia Commons</a>, CC0 (public domain).</p></details>
     <details><summary>Which photos can I use?</summary>
       <p>Only ones you have the right to use. Ask before sharing pictures of other people.</p></details>
   </section>
@@ -105,6 +128,15 @@ const canvas = $('gl'), art = piece(canvas);
 const say = message => { $('status').textContent = message; };
 const texts = [];
 let selected = null, source = null, busy = false;
+const FONTS = ['Dancing Script', 'Caveat', 'Playfair Display', 'Inter'];
+const fontFile = name => 'fonts/' + name.toLowerCase().replace(/ /g, '-') + '.woff2';
+const loadFonts = list => Promise.all(list.filter(t => t.font).map(t => document.fonts.load(`110px "${t.font}"`)));
+const clamp = (v, lo, hi, fallback) => Number.isFinite(Number(v)) ? Math.max(lo, Math.min(hi, Number(v))) : fallback;
+// text boxes come back from the browser or a project file, so check every field
+const cleanTexts = list => (Array.isArray(list) ? list : []).slice(0, 50).map(t => ({
+  text: String(t?.text ?? '').slice(0, 60), x: clamp(t?.x, -20, 20, 0), y: clamp(t?.y, -20, 20, 0), size: clamp(t?.size, 0.1, 0.7, 0.3),
+  colour: /^#[0-9a-f]{6}$/i.test(t?.colour) ? t.colour : '#e0487c', font: FONTS.includes(t?.font) ? t.font : '',
+}));
 
 // ---- AI (runs in this browser) ----
 let models;
@@ -161,7 +193,7 @@ function redraw() {
   art.setPicture(source.rgb, source.info, { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) });
 }
 
-async function open(file) {
+async function open(file, note = '') {
   if (!file || busy) return;
   busy = true;
   try {
@@ -173,9 +205,9 @@ async function open(file) {
     if (noSubject) $('shape').value = 'round';
     redraw();
     $('drop').hidden = true;
-    for (const id of ['png', 'video', 'html']) $(id).disabled = false;
+    for (const id of ['png', 'video', 'html', 'saveproject']) $(id).disabled = false;
     say(next.small ? 'This photo is small, so the art will look soft. Use the original for more detail.'
-      : noSubject ? 'No clear subject found, so the round frame is used.' : '');
+      : noSubject ? 'No clear subject found, so the round frame is used.' : note);
   } catch (error) {
     console.error(error);
     say(`Could not process that photo: ${error.message}`);
@@ -190,35 +222,117 @@ $('choose').onclick = () => $('file').click();
 $('drop').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } };
 addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
 addEventListener('dragleave', () => $('drop').classList.remove('over'));
-addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); open(e.dataTransfer.files[0]); });
+addEventListener('drop', e => {
+  e.preventDefault(); $('drop').classList.remove('over');
+  const file = e.dataTransfer.files[0];
+  if (file) /\.json$/i.test(file.name) ? openProject(file) : open(file);
+});
 addEventListener('paste', e => {
   const image = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
   if (image) { e.preventDefault(); open(image); }
   else if (e.target !== $('text')) say('There is no picture on the clipboard. Copy an image first.');
 });
+const clampBg = h => /^#[0-9a-f]{6}$/i.test(h) ? h.toLowerCase() : '#000000';
+function setBackground(hex) { $('bg').value = clampBg(hex); art.setBackground($('bg').value); }
+$('bg').oninput = e => setBackground(e.target.value);
+$('bgblack').onclick = () => { setBackground('#000000'); persist(); };
+$('bgwhite').onclick = () => { setBackground('#ffffff'); persist(); };
+function applySettings(s = {}) {
+  if (['round', 'cut'].includes(s.shape)) $('shape').value = s.shape;
+  $('fuzz').value = clamp(s.fuzz, 0, 2, 1);
+  if (['1', '2', '4'].includes(String(s.scale))) $('scale').value = String(s.scale);
+  setBackground(s.background);
+}
+
+// ---- autosave: text boxes and settings stay in this browser (the photo does not) ----
+const KEY = 'pointbloom.v1';
+let saveTimer;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try { localStorage.setItem(KEY, JSON.stringify({ shape: $('shape').value, fuzz: Number($('fuzz').value), background: $('bg').value, scale: $('scale').value, texts })); } catch {}
+  }, 300);
+}
+document.querySelector('aside').addEventListener('input', persist);
+document.querySelector('aside').addEventListener('change', persist);
+$('forget').onclick = () => { try { localStorage.removeItem(KEY); } catch {} location.reload(); };
+async function restoreSaved() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (!saved) return;
+  applySettings(saved);
+  const list = cleanTexts(saved.texts);
+  if (!list.length) return;
+  await loadFonts(list);
+  texts.push(...list); art.setTexts(texts);
+  $('drop').hidden = true;
+  say('Your text and settings were restored. Add a photo to go with them.');
+}
+
+$('example').onclick = async () => {
+  if (busy) return;
+  say('Loading the example photo...');
+  try {
+    const blob = await (await fetch('example.jpg')).blob();
+    await open(new File([blob], 'example.jpg', { type: blob.type }), 'Example photo: "Cat portrait" by Anton Petrov, CC0, from Wikimedia Commons.');
+  } catch { say('Could not load the example photo.'); }
+};
 $('shape').onchange = redraw;
 $('fuzz').onchange = redraw;
 $('reach').onchange = redraw;
+
+// ---- undo ----
+const past = [], future = [];
+let last = { kind: '', at: 0 };
+const snap = () => JSON.stringify({ texts, at: texts.indexOf(selected) });
+const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length; };
+// call before changing the text boxes; repeated changes of one kind within a second count as one step
+function remember(kind = '') {
+  const now = Date.now();
+  if (kind && kind === last.kind && now - last.at < 1000) { last.at = now; return; }
+  last = { kind, at: now };
+  past.push(snap()); if (past.length > 100) past.shift();
+  future.length = 0; buttons();
+}
+async function restore(state) {
+  const { texts: list, at } = JSON.parse(state);
+  texts.splice(0, texts.length, ...list);
+  select(texts[at] || null);                            // before any await, so a quick second undo sees the right selection
+  await loadFonts(texts); art.setTexts(texts); persist(); buttons();
+}
+async function undo() { if (past.length) { future.push(snap()); last = { kind: '', at: 0 }; await restore(past.pop()); } }
+async function redo() { if (future.length) { past.push(snap()); last = { kind: '', at: 0 }; await restore(future.pop()); } }
+$('undo').onclick = undo;
+$('redo').onclick = redo;
 
 // ---- text boxes ----
 function select(t) {
   selected = t;
   $('editor').hidden = !t;
-  if (t) for (const key of ['text', 'size', 'colour']) $(key).value = t[key];
+  if (t) for (const key of ['text', 'size', 'colour', 'font']) $(key).value = t[key];
 }
 $('add').onclick = () => {
   const moved = art.cam.zoom !== 1 || art.cam.x || art.cam.y;   // zoomed or moved: put it where the user is looking
-  const t = { text: 'Your text', x: moved ? art.cam.x : 0, y: moved ? art.cam.y : art.size()[1] / 2 + 0.2 - texts.length % 4 * 0.35, size: 0.3, colour: '#e0487c' };
+  const t = { text: 'Your text', x: moved ? art.cam.x : 0, y: moved ? art.cam.y : art.size()[1] / 2 + 0.2 - texts.length % 4 * 0.35, size: 0.3, colour: '#e0487c', font: '' };
+  remember();
   texts.push(t); art.setTexts(texts); select(t);
   $('drop').hidden = true;
   $('text').select();
 };
 for (const key of ['text', 'size', 'colour']) $(key).oninput = e => {
   if (!selected) return;
+  remember(key);
   selected[key] = key === 'size' ? Number(e.target.value) : e.target.value;
   art.setTexts(texts);
 };
+$('font').oninput = async e => {
+  if (!selected) return;
+  remember('font');
+  selected.font = e.target.value;
+  await loadFonts([selected]); art.setTexts(texts);
+};
 $('remove').onclick = () => {
+  remember();
   texts.splice(texts.indexOf(selected), 1); art.setTexts(texts); select(null);
   if (!source && !texts.length) $('drop').hidden = false;
 };
@@ -229,16 +343,36 @@ canvas.addEventListener('pointerdown', e => {
   const [x, y] = art.locate(e.clientX, e.clientY), t = art.textAt(x, y);
   select(t || null);
   if (!t) return;
-  drag = { t, dx: t.x - x, dy: t.y - y };
+  drag = { t, dx: t.x - x, dy: t.y - y, moved: false };
   art.state.still = true;
 });
 canvas.addEventListener('pointermove', e => {
   if (!drag || !e.isPrimary) return;
   const [x, y] = art.locate(e.clientX, e.clientY);
+  if (!drag.moved) { drag.moved = true; remember(); }
   drag.t.x = x + drag.dx; drag.t.y = y + drag.dy;
 });
-for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (e.isPrimary) { drag = null; art.state.still = false; } });
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (e.isPrimary) { if (drag?.moved) persist(); drag = null; art.state.still = false; } });
 $('reset').onclick = art.reset;
+
+// ---- keyboard ----
+addEventListener('keydown', e => {
+  const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+  if (mod && !e.altKey && (key === 'z' || key === 'y')) {
+    const redoing = key === 'y' || e.shiftKey;
+    if (redoing ? future.length : past.length) { e.preventDefault(); redoing ? redo() : undo(); }
+    return;
+  }
+  if (mod || e.altKey || e.target.closest('input, select, textarea')) return;
+  const step = e.shiftKey ? 5 : 1, arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[key];
+  if (arrow) {
+    e.preventDefault();
+    if (selected) { remember('nudge'); selected.x += arrow[0] * 0.01 * step; selected.y += arrow[1] * 0.01 * step; persist(); }
+    else art.pan(-arrow[0] * 60 * step, arrow[1] * 60 * step);
+  } else if (key === '+' || key === '=') art.zoom(1.25);
+  else if (key === '-' || key === '_') art.zoom(0.8);
+  else if (key === '0') art.reset();
+});
 
 // ---- saving ----
 function download(blob, name) {
@@ -248,11 +382,13 @@ function download(blob, name) {
 }
 // saves show the whole picture unless the box is ticked
 $('png').onclick = () => {
-  const was = art.state.whole;
+  const was = art.state.whole, want = Number($('scale').value), scale = Math.min(want, art.maxScale());
   art.state.whole = was || !$('crop').checked;
-  art.frame(performance.now());                        // draw now, so toBlob copies exactly this view
-  canvas.toBlob(blob => download(blob, 'pointbloom.png'));
+  art.frame(performance.now(), scale);                 // draw now, so toBlob copies exactly this view
+  canvas.toBlob(blob => blob ? download(blob, 'pointbloom.png') : say('Could not save a picture that big. Try a smaller size.'));
   art.state.whole = was;
+  art.frame(performance.now());                        // back to screen size
+  if (scale < want) say(`Saved at ${scale}x: this device cannot draw bigger.`);
 };
 
 $('video').onclick = () => {
@@ -273,19 +409,25 @@ $('video').onclick = () => {
 };
 
 // the saved page carries the photo, the AI result, the text and the drawing code; it needs no network
+const toURL = data => { const c = makeCanvas(data.width, data.height); c.getContext('2d').putImageData(data, 0, 0); return c.toDataURL('image/png'); };
+const capture = () => ({
+  rgb: toURL(source.rgb), info: toURL(source.info), texts, background: $('bg').value,
+  options: { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) },
+});
 async function pageSource() {
-  const toURL = data => { const c = makeCanvas(data.width, data.height); c.getContext('2d').putImageData(data, 0, 0); return c.toDataURL('image/png'); };
-  const saved = {
-    rgb: toURL(source.rgb), info: toURL(source.info),
-    options: { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) }, texts,
-    view: $('crop').checked ? art.cam : null,
-  };
+  const saved = { ...capture(), view: $('crop').checked ? art.cam : null };
+  const base64 = async url => new Promise(async done => {
+    const reader = new FileReader(); reader.onload = () => done(reader.result.split(',')[1]);
+    reader.readAsDataURL(await (await fetch(url)).blob());
+  });
+  const faces = await Promise.all([...new Set(texts.map(t => t.font).filter(Boolean))].map(async name =>
+    `@font-face{font-family:"${name}";src:url(data:font/woff2;base64,${await base64(fontFile(name))}) format("woff2")}`));   // fonts travel inside the page
   return `<!doctype html>
 <!-- Drawing code from pointbloom, Copyright 2026 ThatPandaBean. PolyForm Noncommercial 1.0.0: https://polyformproject.org/licenses/noncommercial/1.0.0 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>pointbloom</title>
-<style>body{margin:0;background:#000;overflow:hidden}canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;touch-action:none}</style>
+<style>${faces.join('')}body{margin:0;background:${saved.background};overflow:hidden}canvas{position:fixed;top:0;left:0;width:100vw;height:100vh;touch-action:none}</style>
 <canvas></canvas>
 <script type="module">
 const piece = ${piece.toString()};
@@ -298,11 +440,54 @@ const read = async src => {
 };
 const art = piece(document.querySelector('canvas'));
 art.setPicture(await read(saved.rgb), await read(saved.info), saved.options);
+art.setBackground(saved.background);
+await Promise.all(saved.texts.filter(t => t.font).map(t => document.fonts.load('110px "' + t.font + '"')));
 art.setTexts(saved.texts);
 Object.assign(art.cam, saved.view);
 <\/script>`;
 }
+// ---- projects: everything needed to carry on later, including the AI result, so reopening skips the wait ----
+$('saveproject').onclick = () => download(new Blob([JSON.stringify({ app: 'pointbloom', version: 1, ...capture() })], { type: 'application/json' }), 'project.pointbloom.json');
+$('open').onclick = () => $('projectfile').click();
+$('projectfile').onchange = e => openProject(e.target.files[0]);
+async function openProject(file) {
+  if (!file || busy) return;
+  busy = true;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data?.app !== 'pointbloom' || data.version !== 1) throw new Error('this is not a pointbloom project file.');
+    const read = async src => {
+      if (typeof src !== 'string' || !src.startsWith('data:image/png;base64,')) throw new Error('the file is damaged.');
+      const image = new Image(); image.src = src; await image.decode();
+      const c = makeCanvas(image.width, image.height), g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(image, 0, 0);
+      return g.getImageData(0, 0, c.width, c.height);
+    };
+    const rgb = await read(data.rgb), info = await read(data.info);
+    if (rgb.width !== info.width || rgb.height !== info.height || rgb.width * rgb.height > 4e6) throw new Error('the pictures in the file do not fit together.');
+    const o = data.options ?? {}, list = cleanTexts(data.texts);
+    await loadFonts(list);
+    remember();                                         // opening a project can be undone for the text boxes
+    applySettings({ shape: o.round === false ? 'cut' : 'round', fuzz: o.fuzz, background: data.background });
+    source = { rgb, info };
+    $('reach').value = clamp(o.reach, 0, 255, 0);
+    texts.splice(0, texts.length, ...list);
+    art.setTexts(texts); select(null); art.reset(); redraw(); persist();
+    $('drop').hidden = true;
+    for (const id of ['png', 'video', 'html', 'saveproject']) $(id).disabled = false;
+    say('');
+  } catch (error) {
+    console.error(error);
+    say(`Could not open that project: ${error.message}`);
+  } finally {
+    busy = false;
+    $('projectfile').value = '';
+  }
+}
+
 $('html').onclick = async () => download(new Blob([await pageSource()], { type: 'text/html' }), 'pointbloom.html');
+
+restoreSaved();
 </script>
 </body>
 </html>

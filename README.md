@@ -2,7 +2,7 @@
 
 **Try it: https://pointbloom-tau.vercel.app**
 
-Drop in a photo and it becomes fuzzy, moving point art. Add text boxes, drag them where you want, and save the result as a picture, a short video or a self-contained web page. Scroll or pinch to zoom and drag to move around; saves show the whole picture unless you tick "Save only the zoomed view".
+Drop in a photo and it becomes fuzzy, moving point art. Add text boxes, drag them where you want, and save the result as a picture, a short video or a self-contained web page. Scroll or pinch to zoom and drag to move around; saves show the whole picture unless you tick "Save only the zoomed view". You can also pick the background color, the font and the PNG size, undo changes, and save a project file to carry on later.
 
 The AI runs in your browser. There is no server, no account and no API key, and your photo is not uploaded.
 
@@ -21,10 +21,12 @@ The first photo downloads about 70 MB of models, which the browser caches.
 - [Transformers.js](https://github.com/huggingface/transformers.js)
 - [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) for depth (Apache-2.0)
 - [ormbg](https://huggingface.co/onnx-community/ormbg-ONNX) for cutting out the subject (Apache-2.0)
+- Fonts Dancing Script, Caveat, Playfair Display and Inter, from the [Fontsource](https://fontsource.org) packages, under the SIL Open Font License 1.1 (license texts are in `fonts/`)
+- Example photo: "Cat portrait" by Anton Petrov, [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Cat_portrait_(Unsplash).jpg), CC0 (public domain)
 
 ## Limits
 
-The cut-out can miss parts of a subject or keep bits of background. The default "Round frame" shows the whole scene. In "Cut-out", the "Cut-out reach" slider uses the depth map to bring missed parts back. Text uses the fonts on the viewer's device.
+The cut-out can miss parts of a subject or keep bits of background. The default "Round frame" shows the whole scene. In "Cut-out", the "Cut-out reach" slider uses the depth map to bring missed parts back. The default text font is a script font from the viewer's device, so it differs between computers; the four bundled fonts look the same everywhere. Large PNGs (2x, 4x) are limited by the device, and the thin fuzz strands stay one pixel wide, so they look finer in a 4x picture. Your text and settings are autosaved in the browser; the photo is only kept in a project file.
 
 ## License
 
