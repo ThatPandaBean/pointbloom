@@ -72,30 +72,39 @@ export function piece(canvas) {
   let picture = null, texts = [], size = [2.4, 3];
 
   // rgb: photo pixels. info: red = depth, green = subject mask. Both ImageData of equal size.
-  // reach: also treat pixels with depth > 255 - reach as subject.
-  function setPicture(rgb, info, { keepBackground, fuzz, reach = 0 }) {
+  // round: the whole scene in a soft ragged oval. Otherwise only the subject is kept.
+  // reach (cut-out only): also treat pixels with depth > 255 - reach as subject.
+  function setPicture(rgb, info, { round = true, fuzz, reach = 0 }) {
     seed = 7;
     const { width: w, height: h } = rgb, unit = 3 / Math.max(w, h), out = shape();
-    const subject = (i, j) => i >= 0 && j >= 0 && i < w && j < h && (info.data[(j * w + i) * 4 + 1] > 127 || info.data[(j * w + i) * 4] > 255 - reach);
+    const subject = (i, j) => i >= 0 && j >= 0 && i < w && j < h
+      && (info.data[(j * w + i) * 4 + 1] > 127 || (!round && info.data[(j * w + i) * 4] > 255 - reach));
+    const jitter = round ? 0.5 : 0.25, grain = round ? 0.07 : 0.03;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = (j * w + i) * 4, fg = subject(i, j);
-      if (!fg && !keepBackground) continue;
-      const oval = Math.hypot((i / w - 0.5) / 0.53, (j / h - 0.5) / 0.53);
-      const fade = fg ? 1 : 1 - smooth(0.82, 1.08, oval + rnd(-0.05, 0.05));
+      if (!fg && !round) continue;
+      const oval = Math.hypot((i / w - 0.5) / 0.53, (j / h - 0.5) / 0.52);
+      const fade = round ? 1 - smooth(0.84, 1.04, oval + rnd(-0.05, 0.05)) : 1;
       if (rand() > fade) continue;
-      const depth = info.data[k] / 255;
-      const z = fg ? -0.25 + 0.7 * depth : -0.45 + 0.5 * depth;
-      const p = [(i - w / 2 + rnd(-0.25, 0.25)) * unit, (h / 2 - j + rnd(-0.25, 0.25)) * unit, z];
-      const dim = (fg ? 1.05 : 0.7) * rnd(0.97, 1.03);
-      const c = [0, 1, 2].map(q => Math.min(1, rgb.data[k + q] / 255 * dim));
+      const raw = [0, 1, 2].map(q => rgb.data[k + q] / 255);
+      const depth = info.data[k] / 255, lum = (raw[0] + raw[1] + raw[2]) / 3;
+      // round keeps one continuous surface, so no black gaps open between subject and surroundings
+      const z = round ? -0.2 + 0.5 * depth + 0.04 * lum : -0.25 + 0.7 * depth;
+      const p = [(i - w / 2 + rnd(-jitter, jitter)) * unit, (h / 2 - j + rnd(-jitter, jitter)) * unit, z];
+      const dim = (fg ? (round ? 0.97 : 1.05) : 0.76 * (0.4 + 0.6 * fade)) * rnd(1 - grain, 1 + grain);
+      const c = raw.map(v => Math.min(1, v * dim));
       out.dot(p, c);
       const edge = fg && !(subject(i - 3, j) && subject(i + 3, j) && subject(i, j - 3) && subject(i, j + 3));
-      if (rand() < fuzz * (edge ? 0.22 : fg ? 0.006 : 0.002)) {
-        const len = edge ? rnd(0.03, 0.09) : rnd(0.02, 0.05), a = rnd(0, TAU);
-        out.hair(p, [Math.cos(a) * len, Math.sin(a) * len, len * 0.5], c, toward(c, [1, 0.97, 0.93], edge ? 0.55 : 0.3));
+      const rim = round && oval > 0.8 && fade > 0.2;
+      // chance per pixel, scaled so the amount of fuzz does not depend on the photo resolution
+      const chance = (rim ? 0.04 : edge ? (round ? 0.1 : 0.22) : fg ? 0.008 : 0.003) * fuzz;
+      if (rand() < chance) {
+        const len = edge || rim ? rnd(0.03, 0.08) : rnd(0.02, 0.045), a = rnd(0, TAU);
+        out.hair(p, [Math.cos(a) * len, Math.sin(a) * len, len * 0.5], c, toward(c, [1, 0.97, 0.93], edge ? 0.5 : 0.3));
       }
     }
     free(picture); picture = bake(out);
+    picture.dot = round ? 0.0125 : 1.7 * 3 / 960;       // bigger overlapping dots give the soft felt look
     size = [w * unit, h * unit];
   }
 
@@ -181,9 +190,8 @@ export function piece(canvas) {
     gl.uniform1f(U('time'), time);
     gl.uniform1f(U('aspect'), aspect);
     gl.uniform1f(U('halfHeight'), halfHeight);
-    // dots must overlap: 1.9x the on-screen spacing of source pixels
-    gl.uniform1f(U('pointSize'), Math.max(1.5, 1.7 * (3 / 960) * height / (2 * halfHeight)));
-    const swing = state.still ? 0 : 0.14 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
+    const perUnit = height / (2 * halfHeight);
+    const swing = state.still ? 0 : 0.09 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
     const tilt = [eased[0] * 0.6 + swing, eased[1] * 0.35];
     const layers = [picture && { mesh: picture, shift: [0, 0] }, ...texts.map(t => ({ mesh: t.mesh, shift: [t.at.x, t.at.y] }))].filter(Boolean);
     for (const pass of ['dots', 'hairs']) {
@@ -192,6 +200,7 @@ export function piece(canvas) {
       for (const layer of layers) {
         gl.uniform2f(U('tilt'), tilt[0], tilt[1]);
         gl.uniform2f(U('shift'), layer.shift[0], layer.shift[1]);
+        gl.uniform1f(U('pointSize'), Math.max(1.5, (layer.mesh.dot || 1.7 * 3 / 960) * perUnit));
         draw(layer.mesh[pass], pass === 'dots' ? gl.POINTS : gl.LINES, pass === 'dots' ? 1 : 0.7, pass === 'dots' ? 0 : 0.002);
       }
     }

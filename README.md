@@ -24,7 +24,7 @@ The first photo downloads about 70 MB of models, which the browser caches.
 
 ## Limits
 
-The cut-out can miss parts of a subject or keep bits of background. "Cut-out reach" uses the depth map to bring missed parts back, and "Keep background" shows the whole photo. Text uses the fonts on the viewer's device.
+The cut-out can miss parts of a subject or keep bits of background. The default "Round frame" shows the whole scene. In "Cut-out", the "Cut-out reach" slider uses the depth map to bring missed parts back. Text uses the fonts on the viewer's device.
 
 ## License
 
