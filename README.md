@@ -28,4 +28,6 @@ The cut-out can miss parts of a subject or keep bits of background. The default 
 
 ## License
 
-MIT
+[PolyForm Noncommercial 1.0.0](LICENSE). You may use, change and share the code for noncommercial purposes. Selling it or using it commercially is not allowed.
+
+The libraries and models listed above have their own licenses.
