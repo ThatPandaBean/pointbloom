@@ -1,0 +1,200 @@
+// The whole artwork in one self-contained function, so "Save as HTML" can copy it with toString().
+export function piece(canvas) {
+  const TAU = 2 * Math.PI;
+  let seed = 1;
+  const rand = () => {                                   // mulberry32
+    seed = (seed + 0x6D2B79F5) | 0;
+    let x = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+  };
+  const rnd = (lo, hi) => lo + (hi - lo) * rand();
+  const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const toward = (c, d, t) => c.map((v, i) => v + (d[i] - v) * t);
+
+  const gl = canvas.getContext('webgl', { alpha: false, preserveDrawingBuffer: true });
+  if (!gl) throw new Error('This browser cannot draw WebGL.');
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, `
+      attribute vec3 position, colour; attribute vec2 motion;
+      uniform vec2 tilt, shift; uniform float time, halfHeight, aspect, pointSize, opacity, nudge;
+      varying vec4 tint;
+      void main() {
+        vec3 p = position + vec3(shift, 0.0);
+        p.xy += 0.006 * sin(vec2(0.6, 0.5) * time + p.yx * 2.0);
+        p += 0.0013 * sin(vec3(2.2, 2.7, 1.8) * time + motion.x * vec3(1.0, 2.0, 3.0));
+        p += 0.35 * motion.y * sin(vec3(1.9, 1.6, 1.2) * time + motion.x);
+        float c = cos(tilt.x), s = sin(tilt.x);
+        p.xz = vec2(c * p.x + s * p.z, c * p.z - s * p.x);
+        c = cos(tilt.y); s = sin(tilt.y);
+        p.yz = vec2(c * p.y - s * p.z, s * p.y + c * p.z);
+        float near = 6.0 / (6.0 - p.z);
+        gl_Position = vec4(p.x * near / (halfHeight * aspect), p.y * near / halfHeight, -p.z / 6.0 - nudge, 1.0);
+        gl_PointSize = pointSize * near;
+        tint = vec4(colour, opacity * (motion.y > 0.0 ? 0.55 : 1.0));
+      }`],
+    [gl.FRAGMENT_SHADER, 'precision mediump float; varying vec4 tint; void main() { gl_FragColor = tint; }'],
+  ]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source); gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program); gl.useProgram(program);
+  const U = n => gl.getUniformLocation(program, n);
+  const attributes = [['position', 3, 0], ['colour', 3, 12], ['motion', 2, 24]]
+    .map(([n, size, offset]) => ({ at: gl.getAttribLocation(program, n), size, offset }));
+
+  // a shape = solid dots plus hair strands; vertex = x y z, r g b, phase, sway
+  const shape = () => {
+    const dots = [], hairs = [];
+    return {
+      dots, hairs,
+      dot: (p, c) => dots.push(p[0], p[1], p[2], c[0], c[1], c[2], rand() * TAU, 0),
+      hair(p, v, c, tip) {
+        const phase = rand() * TAU;
+        hairs.push(p[0], p[1], p[2], c[0], c[1], c[2], phase, 0);
+        hairs.push(p[0] + v[0], p[1] + v[1], p[2] + v[2], tip[0], tip[1], tip[2], phase, Math.hypot(...v));
+      },
+    };
+  };
+  const upload = list => {
+    const id = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, id);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.STATIC_DRAW);
+    return { id, count: list.length / 8 };
+  };
+  const bake = s => ({ dots: upload(s.dots), hairs: upload(s.hairs) });
+  const free = m => { if (m) { gl.deleteBuffer(m.dots.id); gl.deleteBuffer(m.hairs.id); } };
+
+  let picture = null, texts = [], size = [2.4, 3];
+
+  // rgb: photo pixels. info: red = depth, green = subject mask. Both ImageData of equal size.
+  function setPicture(rgb, info, { keepBackground, fuzz }) {
+    seed = 7;
+    const { width: w, height: h } = rgb, unit = 3 / Math.max(w, h), out = shape();
+    const subject = (i, j) => i >= 0 && j >= 0 && i < w && j < h && info.data[(j * w + i) * 4 + 1] > 127;
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const k = (j * w + i) * 4, fg = subject(i, j);
+      if (!fg && !keepBackground) continue;
+      const oval = Math.hypot((i / w - 0.5) / 0.53, (j / h - 0.5) / 0.53);
+      const fade = fg ? 1 : 1 - smooth(0.82, 1.08, oval + rnd(-0.05, 0.05));
+      if (rand() > fade) continue;
+      const depth = info.data[k] / 255;
+      const z = fg ? -0.25 + 0.7 * depth : -0.45 + 0.5 * depth;
+      const p = [(i - w / 2 + rnd(-0.5, 0.5)) * unit, (h / 2 - j + rnd(-0.5, 0.5)) * unit, z];
+      const dim = (fg ? 1.05 : 0.7) * rnd(0.93, 1.07);
+      const c = [0, 1, 2].map(q => Math.min(1, rgb.data[k + q] / 255 * dim));
+      out.dot(p, c);
+      const edge = fg && !(subject(i - 3, j) && subject(i + 3, j) && subject(i, j - 3) && subject(i, j + 3));
+      if (rand() < fuzz * (edge ? 0.35 : fg ? 0.012 : 0.004)) {
+        const len = edge ? rnd(0.03, 0.09) : rnd(0.02, 0.05), a = rnd(0, TAU);
+        out.hair(p, [Math.cos(a) * len, Math.sin(a) * len, len * 0.5], c, toward(c, [1, 0.97, 0.93], edge ? 0.55 : 0.3));
+      }
+    }
+    free(picture); picture = bake(out);
+    size = [w * unit, h * unit];
+  }
+
+  function buildText(t) {
+    seed = 11;
+    const px = 110, font = `${px}px "Segoe Script", "Snell Roundhand", "STXingkai", "Xingkai SC", "KaiTi", cursive`;
+    const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+    g.font = font;
+    c.width = Math.ceil(g.measureText(t.text || ' ').width) + px; c.height = px * 2;
+    g.font = font; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t.text, c.width / 2, px);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    const on = (i, j) => d[(j * c.width + i) * 4 + 3] > 128;
+    const unit = t.size / px, colour = hex(t.colour), pale = toward(colour, [1, 1, 1], 0.45), out = shape();
+    for (let j = 3; j < c.height - 3; j++) for (let i = 3; i < c.width - 3; i++) {
+      if (!on(i, j)) continue;
+      const p = [(i - c.width / 2 + rnd(-0.5, 0.5)) * unit, (px - j + rnd(-0.5, 0.5)) * unit, 0.5];
+      const edge = !(on(i - 3, j) && on(i + 3, j) && on(i, j - 3) && on(i, j + 3));
+      const k = rnd(0.88, 1.12);
+      out.dot(p, (edge ? pale : colour).map(v => Math.min(1, v * k)));
+      if (edge && rand() < 0.05) {
+        const len = t.size * rnd(0.07, 0.18), a = rnd(0, TAU);
+        out.hair(p, [Math.cos(a) * len, Math.sin(a) * len, 0], colour, pale);
+      }
+    }
+    return { mesh: bake(out), half: [(c.width - px) * unit / 2, t.size * 0.65] };
+  }
+  // list: [{text, x, y, size, colour}]. Only boxes whose look changed are rebuilt.
+  function setTexts(list) {
+    const old = new Map(texts.map(t => [t.key, t]));
+    texts = list.map(t => {
+      const key = JSON.stringify([t.text, t.size, t.colour]);
+      const built = old.get(key) || buildText(t);
+      old.delete(key);
+      return Object.assign(built, { key, at: t });
+    });
+    old.forEach(t => free(t.mesh));
+  }
+
+  const view = () => {
+    const aspect = canvas.width / canvas.height;
+    return { aspect, halfHeight: Math.max(size[1] / 2 + 0.55, (size[0] / 2 + 0.2) / aspect) };
+  };
+  // screen position -> artwork coordinates on the text layer
+  function locate(clientX, clientY) {
+    const r = canvas.getBoundingClientRect(), { aspect, halfHeight } = view(), near = 6 / 5.5;
+    return [((clientX - r.left) / r.width * 2 - 1) * halfHeight * aspect / near,
+            (1 - (clientY - r.top) / r.height * 2) * halfHeight / near];
+  }
+  const textAt = (x, y) => texts.findLast(t => Math.abs(x - t.at.x) < t.half[0] + 0.05 && Math.abs(y - t.at.y) < t.half[1])?.at;
+
+  const draw = (mesh, mode, opacity, nudge) => {
+    if (!mesh.count) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.id);
+    for (const { at, size: n, offset } of attributes) {
+      gl.enableVertexAttribArray(at);
+      gl.vertexAttribPointer(at, n, gl.FLOAT, false, 32, offset);
+    }
+    gl.uniform1f(U('opacity'), opacity);
+    gl.uniform1f(U('nudge'), nudge);
+    gl.drawArrays(mode, 0, mesh.count);
+  };
+
+  const state = { still: false };                       // still = no turning (while dragging text)
+  const pointer = [0, 0], eased = [0, 0];
+  canvas.addEventListener('pointermove', e => {
+    const r = canvas.getBoundingClientRect();
+    pointer[0] = (e.clientX - r.left) / r.width - 0.5; pointer[1] = (e.clientY - r.top) / r.height - 0.5;
+  });
+  canvas.addEventListener('pointerleave', () => pointer.fill(0));
+
+  requestAnimationFrame(function tick(now) {
+    requestAnimationFrame(tick);
+    const ratio = Math.min(devicePixelRatio || 1, 2);
+    const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
+    if (!width || !height) return;
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    const time = now / 1000, { aspect, halfHeight } = view();
+    for (const i of [0, 1]) eased[i] += ((state.still ? 0 : pointer[i]) - eased[i]) * 0.08;
+    gl.viewport(0, 0, width, height);
+    gl.depthMask(true);
+    gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.uniform1f(U('time'), time);
+    gl.uniform1f(U('aspect'), aspect);
+    gl.uniform1f(U('halfHeight'), halfHeight);
+    // dots must overlap: 1.9x the on-screen spacing of source pixels
+    gl.uniform1f(U('pointSize'), Math.max(1.5, 1.9 * (3 / 700) * height / (2 * halfHeight)));
+    const swing = state.still ? 0 : 0.14 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
+    const tilt = [eased[0] * 0.6 + swing, eased[1] * 0.35];
+    const layers = [picture && { mesh: picture, shift: [0, 0] }, ...texts.map(t => ({ mesh: t.mesh, shift: [t.at.x, t.at.y] }))].filter(Boolean);
+    for (const pass of ['dots', 'hairs']) {
+      if (pass === 'dots') gl.disable(gl.BLEND);
+      else { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+      for (const layer of layers) {
+        gl.uniform2f(U('tilt'), tilt[0], tilt[1]);
+        gl.uniform2f(U('shift'), layer.shift[0], layer.shift[1]);
+        draw(layer.mesh[pass], pass === 'dots' ? gl.POINTS : gl.LINES, pass === 'dots' ? 1 : 0.7, pass === 'dots' ? 0 : 0.002);
+      }
+    }
+  });
+
+  return { setPicture, setTexts, locate, textAt, state, size: () => size };
+}
