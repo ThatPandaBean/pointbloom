@@ -32,8 +32,9 @@
   .group[open] > summary::after, .sub[open] > summary::after { content: '-' }
   .body { display: flex; flex-direction: column; gap: 8px; padding: 2px 10px 10px }
   fieldset.plain { border: 0; padding: 0; margin: 0 }
-  #save, .stack { display: flex; flex-direction: column; gap: 8px }
-  #save > details { margin-bottom: 2px }
+  .stack { display: flex; flex-direction: column; gap: 8px }
+  #save { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-top: 1px solid #333; background: #121214 }
+  #save .buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px }
   #drop { position: absolute; inset: 16px; display: grid; place-content: center; gap: 8px; text-align: center; border: 2px dashed #666; border-radius: 16px; cursor: pointer; background: #0b0b0c }
   #drop.over, #drop:hover { border-color: #e6739f; background: #1a0b11 }
   #drop .hover, #drop:hover .idle { display: none }
@@ -41,7 +42,8 @@
   #drop[hidden], [hidden] { display: none !important }
   #status { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; max-width: 90%; text-align: center; padding: 4px 12px; border-radius: 8px; background: #000c; color: #ddd; pointer-events: none }
   #status:empty { display: none }
-  aside { width: 270px; padding: 16px; overflow-y: auto; background: #121214; display: flex; flex-direction: column; gap: 12px }
+  aside { width: 270px; background: #121214; display: flex; flex-direction: column; min-height: 0 }
+  #side { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px }
   h1 { margin: 0; font-size: 18px }
   button, select, input[type=text] { font: inherit; color: inherit; background: #222227; border: 1px solid #444; border-radius: 8px; padding: 8px }
   button { cursor: pointer }
@@ -92,29 +94,18 @@
   <div id="status" role="status" aria-live="polite"></div>
 </main>
 <aside>
+  <div id="side">
   <h1>pointbloom</h1>
   <div class="row"><button id="choose">Choose photo</button><button id="example">Try an example</button></div>
   <button id="camerabtn" hidden>Use camera</button>
   <div class="row"><button id="open">Open project</button><button id="saveproject" disabled>Save project</button></div>
   <input id="projectfile" type="file" accept=".json,application/json" hidden>
   <input id="layerfile" type="file" accept="image/*" hidden>
+  <small>First photo downloads about 70 MB of AI models. They are cached after that.</small>
   <label>Shape <select id="shape"><option value="round">Round frame</option><option value="cut">Cut-out</option></select></label>
   <label>Cut-out reach <input id="reach" type="range" min="0" max="255" value="0" disabled></label>
   <small>For cut-out: move right if parts are missing, left if background sneaks in.</small>
   <div class="row"><button id="reset">Reset view</button><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
-  <section id="save">
-    <details class="sub" data-key="saveopts"><summary>Save options</summary><div class="body">
-      <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
-      <label>PNG size <select id="scale"><option value="1">1x (screen size)</option><option value="2">2x</option><option value="4">4x</option></select></label>
-    </div></details>
-    <button id="png" disabled>Save picture (PNG)</button>
-    <button id="share" hidden disabled>Share picture</button>
-    <button id="video" disabled>Save video (6 s)</button>
-    <button id="gif" disabled>Save GIF (6 s loop)</button>
-    <button id="html" disabled>Save animated page (HTML)</button>
-    <button id="install" hidden>Install as an app</button>
-    <small>First photo downloads about 70 MB of AI models. They are cached after that.</small>
-  </section>
 
   <details class="group" data-key="look"><summary>Look</summary><div class="body">
     <details class="sub" data-key="points"><summary>Points</summary><div class="body">
@@ -200,6 +191,21 @@
       <p>"Cat portrait" by Anton Petrov, <a href="https://commons.wikimedia.org/wiki/File:Cat_portrait_(Unsplash).jpg" target="_blank" rel="noopener">Wikimedia Commons</a>, CC0 (public domain).</p></details>
     <details><summary>Which photos can I use?</summary>
       <p>Only ones you have the right to use. Ask before sharing pictures of other people.</p></details>
+  </section>
+  </div>
+  <section id="save">
+    <details class="sub" data-key="saveopts"><summary>Save options</summary><div class="body">
+      <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
+      <label>PNG size <select id="scale"><option value="1">1x (screen size)</option><option value="2">2x</option><option value="4">4x</option></select></label>
+    </div></details>
+    <div class="buttons">
+      <button id="png" disabled>Save picture (PNG)</button>
+      <button id="share" hidden disabled>Share picture</button>
+      <button id="video" disabled>Save video (6 s)</button>
+      <button id="gif" disabled>Save GIF (6 s loop)</button>
+      <button id="html" disabled>Save animated page (HTML)</button>
+      <button id="install" hidden>Install as an app</button>
+    </div>
   </section>
 </aside>
 <script type="module">
