@@ -19,10 +19,11 @@ export function piece(canvas) {
   for (const [type, source] of [
     [gl.VERTEX_SHADER, `
       attribute vec3 position, colour; attribute vec2 motion;
-      uniform vec2 tilt, shift, centre; uniform float time, halfHeight, aspect, pointSize, opacity, nudge;
+      uniform vec2 tilt, shift, centre; uniform float time, halfHeight, aspect, pointSize, opacity, nudge, turn;
       varying vec4 tint;
       void main() {
-        vec3 p = position + vec3(shift, 0.0);
+        float tc = cos(turn), ts = sin(turn);
+        vec3 p = vec3(tc * position.x - ts * position.y, ts * position.x + tc * position.y, position.z) + vec3(shift, 0.0);
         p.xy += 0.006 * sin(vec2(0.6, 0.5) * time + p.yx * 2.0);
         p += 0.0013 * sin(vec3(2.2, 2.7, 1.8) * time + motion.x * vec3(1.0, 2.0, 3.0));
         p += 0.35 * motion.y * sin(vec3(1.9, 1.6, 1.2) * time + motion.x);
@@ -69,7 +70,7 @@ export function piece(canvas) {
   const bake = s => ({ dots: upload(s.dots), hairs: upload(s.hairs) });
   const free = m => { if (m) { gl.deleteBuffer(m.dots.id); gl.deleteBuffer(m.hairs.id); } };
 
-  let picture = null, texts = [], size = [2.4, 3], background = [0, 0, 0];
+  let picture = null, layout = null, texts = [], size = [2.4, 3], background = [0, 0, 0];
   const setBackground = h => { background = hex(h); };
 
   // rgb: photo pixels. info: red = depth, green = subject mask. Both ImageData of equal size.
@@ -78,11 +79,16 @@ export function piece(canvas) {
   function setPicture(rgb, info, { round = true, fuzz, reach = 0 }) {
     seed = 7;
     const { width: w, height: h } = rgb, unit = 3 / Math.max(w, h), out = shape();
-    const subject = (i, j) => i >= 0 && j >= 0 && i < w && j < h
-      && (info.data[(j * w + i) * 4 + 1] > 127 || (!round && info.data[(j * w + i) * 4] > 255 - reach));
+    // blue = brush edits: 1 keeps the pixel, 2 removes it, 0 leaves it to the AI mask and reach
+    const subject = (i, j) => {
+      if (i < 0 || j < 0 || i >= w || j >= h) return false;
+      const k = (j * w + i) * 4, edit = info.data[k + 2];
+      return edit === 1 || (edit !== 2 && (info.data[k + 1] > 127 || (!round && info.data[k] > 255 - reach)));
+    };
     const jitter = round ? 0.5 : 0.25, grain = round ? 0.07 : 0.03;
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = (j * w + i) * 4, fg = subject(i, j);
+      seed = Math.imul(k, 0x9E3779B1) ^ 7;                // every pixel draws its own random numbers, so a brush stroke does not reshuffle the others
       if (!fg && !round) continue;
       const oval = Math.hypot((i / w - 0.5) / 0.53, (j / h - 0.5) / 0.52);
       const fade = round ? 1 - smooth(0.84, 1.04, oval + rnd(-0.05, 0.05)) : 1;
@@ -107,6 +113,7 @@ export function piece(canvas) {
     free(picture); picture = bake(out);
     picture.dot = round ? 0.0125 : 1.7 * 3 / 960;       // bigger overlapping dots give the soft felt look
     size = [w * unit, h * unit];
+    layout = { w, h, info, unit, round };
   }
 
   function buildText(t) {
@@ -144,7 +151,9 @@ export function piece(canvas) {
     old.forEach(t => free(t.mesh));
   }
 
-  const state = { still: false, whole: false };         // still = no turning (while dragging text); whole = ignore zoom (while saving)
+  // still = no turning or panning (while dragging text); whole = ignore zoom (while saving);
+  // paint = one finger belongs to the brush, not to panning; calm = no motion (starts from the device's reduced-motion setting)
+  const state = { still: false, whole: false, paint: false, calm: !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) };
   const cam = { zoom: 1, x: 0, y: 0 };
   const reset = () => { Object.assign(cam, { zoom: 1, x: 0, y: 0 }); };
   const view = () => {
@@ -162,7 +171,11 @@ export function piece(canvas) {
     const [u, v] = screen(clientX, clientY), { aspect, halfHeight, x, y } = view(), near = 6 / 5.5;
     return [(u * halfHeight * aspect + x) / near, (v * halfHeight + y) / near];
   }
-  const textAt = (x, y) => texts.findLast(t => Math.abs(x - t.at.x) < t.half[0] + 0.05 && Math.abs(y - t.at.y) < t.half[1])?.at;
+  const radians = t => -(t.angle || 0) * Math.PI / 180;     // positive angle = clockwise on screen
+  const textAt = (x, y) => texts.findLast(t => {
+    const a = radians(t.at), dx = x - t.at.x, dy = y - t.at.y;   // turn the point into the box's own frame
+    return Math.abs(dx * Math.cos(a) + dy * Math.sin(a)) < t.half[0] + 0.05 && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) < t.half[1];
+  })?.at;
 
   const draw = (mesh, mode, opacity, nudge) => {
     if (!mesh.count) return;
@@ -202,13 +215,13 @@ export function piece(canvas) {
     const to = [e.clientX, e.clientY], other = [...held].find(([id]) => id !== e.pointerId)?.[1];
     held.set(e.pointerId, to);
     if (state.still) return;                            // a text box is being dragged instead
-    if (!other) return move(from, to, 1);
+    if (!other) { if (!state.paint) move(from, to, 1); return; }
     const middle = a => [(a[0] + other[0]) / 2, (a[1] + other[1]) / 2];
     const apart = a => Math.hypot(a[0] - other[0], a[1] - other[1]) || 1;
     move(middle(from), middle(to), apart(to) / apart(from));
   });
   for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => held.delete(e.pointerId));
-  canvas.addEventListener('dblclick', e => { if (!textAt(...locate(e.clientX, e.clientY))) reset(); });
+  canvas.addEventListener('dblclick', e => { if (!state.paint && !textAt(...locate(e.clientX, e.clientY))) reset(); });
 
   const pointer = [0, 0], eased = [0, 0];
   canvas.addEventListener('pointermove', e => {
@@ -224,8 +237,9 @@ export function piece(canvas) {
     const width = Math.round(canvas.clientWidth * ratio), height = Math.round(canvas.clientHeight * ratio);
     if (!width || !height) return;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
-    const time = now / 1000, { aspect, halfHeight, x, y } = view();
-    for (const i of [0, 1]) eased[i] += ((state.still ? 0 : pointer[i]) - eased[i]) * 0.08;
+    const time = state.calm ? 0 : now / 1000, { aspect, halfHeight, x, y } = view();
+    const steady = state.still || state.paint || state.calm;   // no turning while dragging text, brushing, or in reduced motion
+    for (const i of [0, 1]) eased[i] += ((steady ? 0 : pointer[i]) - eased[i]) * 0.08;
     gl.viewport(0, 0, width, height);
     gl.depthMask(true);
     gl.clearColor(...background, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -235,15 +249,16 @@ export function piece(canvas) {
     gl.uniform1f(U('halfHeight'), halfHeight);
     gl.uniform2f(U('centre'), x, y);
     const perUnit = height / (2 * halfHeight);
-    const swing = state.still ? 0 : 0.09 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
+    const swing = steady ? 0 : 0.09 * Math.sin(time * TAU / 6);   // 6 s cycle, so videos loop
     const tilt = [eased[0] * 0.6 + swing, eased[1] * 0.35];
-    const layers = [picture && { mesh: picture, shift: [0, 0] }, ...texts.map(t => ({ mesh: t.mesh, shift: [t.at.x, t.at.y] }))].filter(Boolean);
+    const layers = [picture && { mesh: picture, shift: [0, 0], turn: 0 }, ...texts.map(t => ({ mesh: t.mesh, shift: [t.at.x, t.at.y], turn: radians(t.at) }))].filter(Boolean);
     for (const pass of ['dots', 'hairs']) {
       if (pass === 'dots') gl.disable(gl.BLEND);
       else { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
       for (const layer of layers) {
         gl.uniform2f(U('tilt'), tilt[0], tilt[1]);
         gl.uniform2f(U('shift'), layer.shift[0], layer.shift[1]);
+        gl.uniform1f(U('turn'), layer.turn);
         gl.uniform1f(U('pointSize'), Math.max(1.5 * scale, (layer.mesh.dot || 1.7 * 3 / 960) * perUnit));
         draw(layer.mesh[pass], pass === 'dots' ? gl.POINTS : gl.LINES, pass === 'dots' ? 1 : 0.7, pass === 'dots' ? 0 : 0.002);
       }
@@ -255,10 +270,26 @@ export function piece(canvas) {
     const w = canvas.clientWidth * r, h = canvas.clientHeight * r;
     return Math.max(1, Math.min(4, Math.floor(Math.min(mw / w, mh / h, Math.sqrt(36e6 / (w * h))))));
   }
+  // picture pixel [column, row] under a screen position (may lie outside the picture), or null before a picture exists.
+  // Each pixel sits at its own depth, which scales it a little, so settle on the answer in a few passes.
+  function pick(clientX, clientY) {
+    if (!layout) return null;
+    const { w, h, info, unit, round } = layout, [u, v] = screen(clientX, clientY), { aspect, halfHeight, x, y } = view();
+    let near = 1, i = 0, j = 0;
+    for (let n = 0; n < 3; n++) {
+      i = Math.round((u * halfHeight * aspect + x) / near / unit + w / 2);
+      j = Math.round(h / 2 - (v * halfHeight + y) / near / unit);
+      const depth = info.data[(Math.max(0, Math.min(h - 1, j)) * w + Math.max(0, Math.min(w - 1, i))) * 4] / 255;
+      near = 6 / (6 - (round ? -0.2 + 0.5 * depth : -0.25 + 0.7 * depth));
+    }
+    return [i, j];
+  }
+  // CSS pixels on screen taken by one picture pixel
+  const pixelScale = () => layout ? layout.unit * canvas.clientHeight / (2 * view().halfHeight) : 1;
   const centre = () => { const r = canvas.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
   const zoom = factor => { const c = centre(); move(c, c, factor); };
   const pan = (dx, dy) => { const c = centre(); move(c, [c[0] + dx, c[1] + dy], 1); };   // moves the picture by dx, dy screen pixels
   requestAnimationFrame(function tick(now) { requestAnimationFrame(tick); frame(now); });
 
-  return { setPicture, setTexts, locate, textAt, state, cam, reset, frame, zoom, pan, maxScale, setBackground, size: () => size };
+  return { setPicture, setTexts, locate, textAt, pick, pixelScale, state, cam, reset, frame, zoom, pan, maxScale, setBackground, size: () => size };
 }

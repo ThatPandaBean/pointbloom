@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#121214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>pointbloom: turn a photo into point art</title>
 <style>
   @font-face { font-family: 'Dancing Script'; src: url(fonts/dancing-script.woff2) format('woff2') }
@@ -14,6 +18,11 @@
   #stage { position: relative; flex: 1; min-width: 0; min-height: 0 }
   canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab }
   canvas:active { cursor: grabbing }
+  #paint { pointer-events: none }
+  #camera { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: #000 }
+  #camera video { flex: 1; min-height: 0; width: 100%; object-fit: contain }
+  #camera .row { width: min(320px, 100%); flex: none }
+  button[aria-pressed=true] { background: #e6739f; color: #000; border-color: #e6739f }
   #drop { position: absolute; inset: 16px; display: grid; place-content: center; gap: 8px; text-align: center; border: 2px dashed #666; border-radius: 16px; cursor: pointer; background: #0b0b0c }
   #drop.over, #drop:hover { border-color: #e6739f; background: #1a0b11 }
   #drop .hover, #drop:hover .idle { display: none }
@@ -57,6 +66,7 @@
 <body>
 <main id="stage">
   <canvas id="gl" aria-label="Point art preview"></canvas>
+  <canvas id="paint" aria-hidden="true"></canvas>
   <label id="drop" tabindex="0">
     <strong>Drop a photo here</strong>
     <span class="idle">or click to choose, or paste</span>
@@ -64,21 +74,34 @@
     <small>Your photo stays on your device.</small>
     <input id="file" type="file" accept="image/*" hidden>
   </label>
+  <div id="camera" hidden>
+    <video id="cam" playsinline muted></video>
+    <div class="row"><button id="shoot">Take photo</button><button id="shutcam">Cancel</button></div>
+  </div>
   <div id="status" role="status" aria-live="polite"></div>
 </main>
 <aside>
   <h1>pointbloom</h1>
   <div class="row"><button id="choose">Choose photo</button><button id="example">Try an example</button></div>
+  <button id="camerabtn" hidden>Use camera</button>
   <div class="row"><button id="open">Open project</button><button id="saveproject" disabled>Save project</button></div>
   <input id="projectfile" type="file" accept=".json,application/json" hidden>
   <label>Shape <select id="shape"><option value="round">Round frame</option><option value="cut">Cut-out</option></select></label>
   <label>Cut-out reach <input id="reach" type="range" min="0" max="255" value="0" disabled></label>
   <small>For cut-out: move right if parts are missing, left if background sneaks in.</small>
   <label>Fuzz <input id="fuzz" type="range" min="0" max="2" step="0.1" value="1"></label>
+  <fieldset id="brushbox" disabled>
+    <legend>Fix the cut-out</legend>
+    <div class="row"><button id="toolmove" aria-pressed="true">Move</button><button id="toolkeep" aria-pressed="false">Keep</button><button id="toolerase" aria-pressed="false">Erase</button></div>
+    <label>Brush size <input id="brushsize" type="range" min="3" max="60" value="14"></label>
+    <button id="brushclear">Clear brush edits</button>
+    <small>Cut-out shape only. Keep paints parts back in, Erase paints them out. Scrolling and pinching still zoom; choose Move (or press Escape) to drag the picture.</small>
+  </fieldset>
   <label>Background <span class="swatches">
     <button id="bgblack" class="swatch" style="background:#000" aria-label="Black background"></button>
     <button id="bgwhite" class="swatch" style="background:#fff" aria-label="White background"></button>
     <input id="bg" type="color" value="#000000" aria-label="Background color"></span></label>
+  <label>Reduce motion <input id="calm" type="checkbox"></label>
   <button id="add">Add text box</button>
   <div class="row"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
   <fieldset id="editor" hidden>
@@ -86,6 +109,7 @@
     <input id="text" type="text" aria-label="Text" maxlength="60">
     <label>Font <select id="font"><option value="">Script (your device)</option><option>Dancing Script</option><option>Caveat</option><option>Playfair Display</option><option>Inter</option></select></label>
     <label>Size <input id="size" type="range" min="0.1" max="0.7" step="0.02"></label>
+    <label>Rotate <input id="angle" type="range" min="-180" max="180" step="1" value="0"></label>
     <label>Color <input id="colour" type="color"></label>
     <button id="remove">Delete text box</button>
   </fieldset>
@@ -94,19 +118,23 @@
   <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
   <label>PNG size <select id="scale"><option value="1">1x (screen size)</option><option value="2">2x</option><option value="4">4x</option></select></label>
   <button id="png" disabled>Save picture (PNG)</button>
+  <button id="share" hidden disabled>Share picture</button>
   <button id="video" disabled>Save video (6 s)</button>
   <button id="html" disabled>Save animated page (HTML)</button>
+  <button id="install" hidden>Install as an app</button>
   <small>First photo downloads about 70 MB of AI models. They are cached after that.</small>
   <section id="faq">
     <h2>Questions and disclaimer</h2>
     <details><summary>Does it use AI?</summary>
       <p>Yes. Two models run in your browser: one estimates depth and one finds the main subject. They do not generate new images. The dots are drawn by ordinary code.</p></details>
     <details><summary>Is my photo uploaded?</summary>
-      <p>No. It is processed on your device. The app does download its code from Vercel and jsDelivr and its models from Hugging Face, and those services can see normal connection details such as your IP address. There are no accounts, ads or analytics in the app.</p></details>
+      <p>No. It is processed on your device, and so is a picture taken with the camera. The app does download its code from Vercel and jsDelivr and its models from Hugging Face, and those services can see normal connection details such as your IP address. There are no accounts, ads or analytics in the app.</p></details>
     <details><summary>Is it harmful?</summary>
       <p>It is a web page: nothing to install and no sign-in. It can use a lot of memory and data (about 70 MB the first time), so old phones may slow down or reload. It comes as is, with no warranty.</p></details>
     <details><summary>Is my work saved?</summary>
       <p>Your text boxes and settings are kept in this browser, so a refresh does not lose them. The photo is not: use Save project to keep it. <button id="forget">Clear saved text and settings</button></p></details>
+    <details><summary>Does it work offline?</summary>
+      <p>After you have analyzed one photo online, yes: the app and the AI models are then saved in this browser. The browser can clear them if the device runs low on space, and the next photo then downloads them again.</p></details>
     <details><summary>Does it cost anything?</summary>
       <p>No. It is free and needs no API key.</p></details>
     <details><summary>Are the results accurate?</summary>
@@ -135,7 +163,7 @@ const clamp = (v, lo, hi, fallback) => Number.isFinite(Number(v)) ? Math.max(lo,
 // text boxes come back from the browser or a project file, so check every field
 const cleanTexts = list => (Array.isArray(list) ? list : []).slice(0, 50).map(t => ({
   text: String(t?.text ?? '').slice(0, 60), x: clamp(t?.x, -20, 20, 0), y: clamp(t?.y, -20, 20, 0), size: clamp(t?.size, 0.1, 0.7, 0.3),
-  colour: /^#[0-9a-f]{6}$/i.test(t?.colour) ? t.colour : '#e0487c', font: FONTS.includes(t?.font) ? t.font : '',
+  colour: /^#[0-9a-f]{6}$/i.test(t?.colour) ? t.colour : '#e0487c', font: FONTS.includes(t?.font) ? t.font : '', angle: clamp(t?.angle, -180, 180, 0),
 }));
 
 // ---- AI (runs in this browser) ----
@@ -184,12 +212,16 @@ async function analyse(file) {
     if (alpha > 127) covered++;
   }
   const reach = autoReach(far.channels === 1 ? far.data : info.data.filter((_, i) => i % 4 === 0));
-  return { rgb, info, reach, small: longSide < 700, found: covered / (w * h) };
+  return { rgb, info, reach, small: longSide < 700, found: covered / (w * h), edits: new Uint8Array(w * h) };
 }
 
 function redraw() {
   $('reach').disabled = $('shape').value === 'round';
+  const noBrush = !source || $('shape').value === 'round';
+  $('brushbox').disabled = noBrush;
+  if (noBrush && brush.tool !== 'move') setTool('move');
   if (!source) return;
+  source.edits.forEach((v, k) => { source.info.data[k * 4 + 2] = v; });   // brush edits ride in the blue channel
   art.setPicture(source.rgb, source.info, { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) });
 }
 
@@ -205,7 +237,7 @@ async function open(file, note = '') {
     if (noSubject) $('shape').value = 'round';
     redraw();
     $('drop').hidden = true;
-    for (const id of ['png', 'video', 'html', 'saveproject']) $(id).disabled = false;
+    for (const id of ['png', 'video', 'html', 'saveproject', 'share']) $(id).disabled = false;
     say(next.small ? 'This photo is small, so the art will look soft. Use the original for more detail.'
       : noSubject ? 'No clear subject found, so the round frame is used.' : note);
   } catch (error) {
@@ -237,6 +269,11 @@ function setBackground(hex) { $('bg').value = clampBg(hex); art.setBackground($(
 $('bg').oninput = e => setBackground(e.target.value);
 $('bgblack').onclick = () => { setBackground('#000000'); persist(); };
 $('bgwhite').onclick = () => { setBackground('#ffffff'); persist(); };
+// reduced motion starts from the device setting; a choice made here is remembered
+let calmChoice;
+const setCalm = on => { calmChoice = on; art.state.calm = on; $('calm').checked = on; };
+$('calm').checked = art.state.calm;
+$('calm').onchange = e => setCalm(e.target.checked);
 function applySettings(s = {}) {
   if (['round', 'cut'].includes(s.shape)) $('shape').value = s.shape;
   $('fuzz').value = clamp(s.fuzz, 0, 2, 1);
@@ -250,7 +287,7 @@ let saveTimer;
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ shape: $('shape').value, fuzz: Number($('fuzz').value), background: $('bg').value, scale: $('scale').value, texts })); } catch {}
+    try { localStorage.setItem(KEY, JSON.stringify({ shape: $('shape').value, fuzz: Number($('fuzz').value), background: $('bg').value, scale: $('scale').value, calm: calmChoice, texts })); } catch {}
   }, 300);
 }
 document.querySelector('aside').addEventListener('input', persist);
@@ -261,6 +298,7 @@ async function restoreSaved() {
   try { saved = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!saved) return;
   applySettings(saved);
+  if (typeof saved.calm === 'boolean') setCalm(saved.calm);
   const list = cleanTexts(saved.texts);
   if (!list.length) return;
   await loadFonts(list);
@@ -284,7 +322,7 @@ $('reach').onchange = redraw;
 // ---- undo ----
 const past = [], future = [];
 let last = { kind: '', at: 0 };
-const snap = () => JSON.stringify({ texts, at: texts.indexOf(selected) });
+const snap = () => ({ json: JSON.stringify({ texts, at: texts.indexOf(selected) }), src: source, edits: source?.edits });
 const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length; };
 // call before changing the text boxes; repeated changes of one kind within a second count as one step
 function remember(kind = '') {
@@ -295,7 +333,8 @@ function remember(kind = '') {
   future.length = 0; buttons();
 }
 async function restore(state) {
-  const { texts: list, at } = JSON.parse(state);
+  const { texts: list, at } = JSON.parse(state.json);
+  if (state.src && state.src === source && state.edits !== source.edits) { source.edits = state.edits; redraw(); }   // brush strokes undo too
   texts.splice(0, texts.length, ...list);
   select(texts[at] || null);                            // before any await, so a quick second undo sees the right selection
   await loadFonts(texts); art.setTexts(texts); persist(); buttons();
@@ -309,20 +348,20 @@ $('redo').onclick = redo;
 function select(t) {
   selected = t;
   $('editor').hidden = !t;
-  if (t) for (const key of ['text', 'size', 'colour', 'font']) $(key).value = t[key];
+  if (t) for (const key of ['text', 'size', 'colour', 'font', 'angle']) $(key).value = t[key];
 }
 $('add').onclick = () => {
   const moved = art.cam.zoom !== 1 || art.cam.x || art.cam.y;   // zoomed or moved: put it where the user is looking
-  const t = { text: 'Your text', x: moved ? art.cam.x : 0, y: moved ? art.cam.y : art.size()[1] / 2 + 0.2 - texts.length % 4 * 0.35, size: 0.3, colour: '#e0487c', font: '' };
+  const t = { text: 'Your text', x: moved ? art.cam.x : 0, y: moved ? art.cam.y : art.size()[1] / 2 + 0.2 - texts.length % 4 * 0.35, size: 0.3, colour: '#e0487c', font: '', angle: 0 };
   remember();
   texts.push(t); art.setTexts(texts); select(t);
   $('drop').hidden = true;
   $('text').select();
 };
-for (const key of ['text', 'size', 'colour']) $(key).oninput = e => {
+for (const key of ['text', 'size', 'colour', 'angle']) $(key).oninput = e => {
   if (!selected) return;
   remember(key);
-  selected[key] = key === 'size' ? Number(e.target.value) : e.target.value;
+  selected[key] = key === 'size' || key === 'angle' ? Number(e.target.value) : e.target.value;
   art.setTexts(texts);
 };
 $('font').oninput = async e => {
@@ -339,7 +378,9 @@ $('remove').onclick = () => {
 
 let drag = null;
 canvas.addEventListener('pointerdown', e => {
+  if (!e.isPrimary && brush.stroke) { brush.stroke = null; showBrush(null); }   // a second finger means pinch, not paint
   if (!e.isPrimary || e.button) return;
+  if (brush.tool !== 'move') { brush.stroke = [[e.clientX, e.clientY]]; showBrush([e.clientX, e.clientY]); return; }
   const [x, y] = art.locate(e.clientX, e.clientY), t = art.textAt(x, y);
   select(t || null);
   if (!t) return;
@@ -347,17 +388,66 @@ canvas.addEventListener('pointerdown', e => {
   art.state.still = true;
 });
 canvas.addEventListener('pointermove', e => {
+  if (brush.tool !== 'move' && e.isPrimary) { brush.stroke?.push([e.clientX, e.clientY]); showBrush([e.clientX, e.clientY]); }
   if (!drag || !e.isPrimary) return;
   const [x, y] = art.locate(e.clientX, e.clientY);
   if (!drag.moved) { drag.moved = true; remember(); }
   drag.t.x = x + drag.dx; drag.t.y = y + drag.dy;
 });
-for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (e.isPrimary) { if (drag?.moved) persist(); drag = null; art.state.still = false; } });
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (e.isPrimary) { if (brush.stroke) commitStroke(type === 'pointerup'); if (drag?.moved) persist(); drag = null; art.state.still = false; } });
 $('reset').onclick = art.reset;
+
+// ---- brush: paint "keep" or "erase" over the AI cut-out (cut-out shape only) ----
+const brush = { tool: 'move', stroke: null }, overlay = $('paint'), pen = overlay.getContext('2d');
+function setTool(tool) {
+  brush.tool = tool; brush.stroke = null; art.state.paint = tool !== 'move';
+  for (const t of ['move', 'keep', 'erase']) $('tool' + t).setAttribute('aria-pressed', t === tool);
+  canvas.style.cursor = tool === 'move' ? '' : 'crosshair';
+  showBrush(null);
+}
+// the stroke so far, and a ring where the brush is; the picture itself is rebuilt when the stroke ends
+function showBrush(at) {
+  const ratio = devicePixelRatio || 1, w = overlay.clientWidth, h = overlay.clientHeight;
+  if (overlay.width !== Math.round(w * ratio) || overlay.height !== Math.round(h * ratio)) { overlay.width = Math.round(w * ratio); overlay.height = Math.round(h * ratio); }
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, w, h);
+  if (brush.tool === 'move' || !at) return;
+  const box = overlay.getBoundingClientRect(), r = Number($('brushsize').value) * art.pixelScale(), local = ([x, y]) => [x - box.left, y - box.top];
+  pen.lineCap = pen.lineJoin = 'round';
+  if (brush.stroke) {
+    pen.strokeStyle = brush.tool === 'keep' ? 'rgba(80,200,120,.45)' : 'rgba(230,70,70,.45)'; pen.lineWidth = r * 2;
+    pen.beginPath(); brush.stroke.forEach((p, n) => n ? pen.lineTo(...local(p)) : pen.moveTo(...local(p)));
+    pen.lineTo(...local(brush.stroke.at(-1))); pen.stroke();
+  }
+  pen.strokeStyle = '#fff'; pen.lineWidth = 1.5; pen.beginPath(); pen.arc(...local(at), r, 0, 2 * Math.PI); pen.stroke();
+}
+function commitStroke(apply) {
+  const points = brush.stroke; brush.stroke = null; showBrush(null);
+  if (!apply || !source) return;
+  const r = Number($('brushsize').value), value = brush.tool === 'keep' ? 1 : 2, { width: w, height: h } = source.info;
+  const edits = new Uint8Array(source.edits), step = Math.max(2, r * art.pixelScale() / 2);
+  const stamp = (x, y) => {
+    const [ci, cj] = art.pick(x, y);
+    for (let j = Math.max(0, cj - r); j <= Math.min(h - 1, cj + r); j++)
+      for (let i = Math.max(0, ci - r); i <= Math.min(w - 1, ci + r); i++)
+        if ((i - ci) ** 2 + (j - cj) ** 2 <= r * r) edits[j * w + i] = value;
+  };
+  points.forEach(([x, y], n) => {                       // stamp along the path so a fast drag leaves no gaps
+    stamp(x, y);
+    if (!n) return;
+    const [a, b] = points[n - 1], length = Math.hypot(x - a, y - b);
+    for (let s = step; s < length; s += step) stamp(a + (x - a) * s / length, b + (y - b) * s / length);
+  });
+  remember();                                           // before the swap, so Undo brings the old strokes back
+  source.edits = edits; redraw();
+}
+for (const tool of ['move', 'keep', 'erase']) $('tool' + tool).onclick = () => setTool(tool);
+$('brushclear').onclick = () => { if (!source) return; remember(); source.edits = new Uint8Array(source.edits.length); redraw(); };
+canvas.addEventListener('pointerleave', () => { if (!brush.stroke) showBrush(null); });
 
 // ---- keyboard ----
 addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+  if (key === 'escape') { if (brush.tool !== 'move') setTool('move'); if (stream) stopCamera(); return; }
   if (mod && !e.altKey && (key === 'z' || key === 'y')) {
     const redoing = key === 'y' || e.shiftKey;
     if (redoing ? future.length : past.length) { e.preventDefault(); redoing ? redo() : undo(); }
@@ -381,17 +471,29 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 // saves show the whole picture unless the box is ticked
-$('png').onclick = () => {
+function pngBlob() {
   const was = art.state.whole, want = Number($('scale').value), scale = Math.min(want, art.maxScale());
   art.state.whole = was || !$('crop').checked;
   art.frame(performance.now(), scale);                 // draw now, so toBlob copies exactly this view
-  canvas.toBlob(blob => blob ? download(blob, 'pointbloom.png') : say('Could not save a picture that big. Try a smaller size.'));
+  const blob = new Promise(done => canvas.toBlob(done));
   art.state.whole = was;
   art.frame(performance.now());                        // back to screen size
-  if (scale < want) say(`Saved at ${scale}x: this device cannot draw bigger.`);
+  if (scale < want) say(`Picture made at ${scale}x: this device cannot draw bigger.`);
+  return blob;
+}
+const tooBig = 'Could not make a picture that big. Try a smaller size.';
+$('png').onclick = async () => { const blob = await pngBlob(); blob ? download(blob, 'pointbloom.png') : say(tooBig); };
+// Share needs a browser that can send picture files (phones and some desktop browsers); elsewhere the button stays hidden
+$('share').hidden = !navigator.canShare?.({ files: [new File([''], 'a.png', { type: 'image/png' })] });
+$('share').onclick = async () => {
+  const blob = await pngBlob();
+  if (!blob) return say(tooBig);
+  try { await navigator.share({ files: [new File([blob], 'pointbloom.png', { type: 'image/png' })] }); }
+  catch (error) { if (error.name !== 'AbortError') say('Could not share the picture.'); }
 };
 
 $('video').onclick = () => {
+  if (art.state.calm) return say('Reduce motion is on, so a video would show a still picture. Untick it to record.');
   const type = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t));
   if (!type) return say('This browser cannot record video.');
   const recorder = new MediaRecorder(canvas.captureStream(30), { mimeType: type, videoBitsPerSecond: 12e6 }), parts = [];
@@ -469,12 +571,13 @@ async function openProject(file) {
     await loadFonts(list);
     remember();                                         // opening a project can be undone for the text boxes
     applySettings({ shape: o.round === false ? 'cut' : 'round', fuzz: o.fuzz, background: data.background });
-    source = { rgb, info };
+    const edits = new Uint8Array(info.width * info.height).map((_, k) => [1, 2].includes(info.data[k * 4 + 2]) ? info.data[k * 4 + 2] : 0);
+    source = { rgb, info, edits };
     $('reach').value = clamp(o.reach, 0, 255, 0);
     texts.splice(0, texts.length, ...list);
     art.setTexts(texts); select(null); art.reset(); redraw(); persist();
     $('drop').hidden = true;
-    for (const id of ['png', 'video', 'html', 'saveproject']) $(id).disabled = false;
+    for (const id of ['png', 'video', 'html', 'saveproject', 'share']) $(id).disabled = false;
     say('');
   } catch (error) {
     console.error(error);
@@ -486,6 +589,40 @@ async function openProject(file) {
 }
 
 $('html').onclick = async () => download(new Blob([await pageSource()], { type: 'text/html' }), 'pointbloom.html');
+
+// ---- camera: a live preview inside the page ----
+let stream;
+function stopCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; $('cam').srcObject = null; $('camera').hidden = true; }
+$('camerabtn').hidden = !navigator.mediaDevices?.getUserMedia;
+$('camerabtn').onclick = async () => {
+  if (busy || stream) return;
+  $('camerabtn').disabled = true;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 } } });
+    $('cam').srcObject = stream; await $('cam').play();
+    $('camera').hidden = false; say('');
+  } catch (error) {
+    stopCamera();
+    say(error.name === 'NotAllowedError' ? 'The camera is blocked. Allow it for this site in the browser, then try again.'
+      : error.name === 'NotFoundError' ? 'No camera found on this device.' : 'Could not start the camera.');
+  } finally { $('camerabtn').disabled = false; }
+};
+$('shoot').onclick = () => {
+  const video = $('cam');
+  if (!video.videoWidth) return;
+  const shot = makeCanvas(video.videoWidth, video.videoHeight);
+  shot.getContext('2d').drawImage(video, 0, 0);
+  stopCamera();
+  shot.toBlob(blob => blob && open(new File([blob], 'camera.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.95);
+};
+$('shutcam').onclick = stopCamera;
+
+// ---- install and offline: sw.js keeps the app files; the browser keeps the AI models ----
+let installer;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; $('install').hidden = false; });
+$('install').onclick = () => { installer?.prompt(); installer = null; $('install').hidden = true; };
+addEventListener('appinstalled', () => { $('install').hidden = true; });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(error => console.warn('Offline mode is off:', error));
 
 restoreSaved();
 </script>
