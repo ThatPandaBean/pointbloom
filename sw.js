@@ -2,7 +2,7 @@
 // The drawing library comes from jsDelivr at a pinned version, so a saved copy is safe to reuse.
 // The AI models are kept by transformers.js itself, so they are left alone here.
 const CACHE = 'pointbloom-v1';
-const CORE = ['./', 'piece.js', 'depthcut.js', 'example.jpg', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
+const CORE = ['./', 'piece.js', 'depthcut.js', 'gif.js', 'example.jpg', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'fonts/dancing-script.woff2', 'fonts/caveat.woff2', 'fonts/playfair-display.woff2', 'fonts/inter.woff2'];
 
 addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => skipWaiting())));

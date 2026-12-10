@@ -23,6 +23,17 @@
   #camera video { flex: 1; min-height: 0; width: 100%; object-fit: contain }
   #camera .row { width: min(320px, 100%); flex: none }
   button[aria-pressed=true] { background: #e6739f; color: #000; border-color: #e6739f }
+  .group, .sub { border: 1px solid #333; border-radius: 8px }
+  .sub { border-color: #2a2a2e; background: #17171a }
+  .group > summary, .sub > summary { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; cursor: pointer; list-style: none; font-weight: 600 }
+  .sub > summary { font-weight: 500 }
+  summary::-webkit-details-marker { display: none }
+  .group > summary::after, .sub > summary::after { content: '+'; color: #999 }
+  .group[open] > summary::after, .sub[open] > summary::after { content: '-' }
+  .body { display: flex; flex-direction: column; gap: 8px; padding: 2px 10px 10px }
+  fieldset.plain { border: 0; padding: 0; margin: 0 }
+  #save, .stack { display: flex; flex-direction: column; gap: 8px }
+  #save > details { margin-bottom: 2px }
   #drop { position: absolute; inset: 16px; display: grid; place-content: center; gap: 8px; text-align: center; border: 2px dashed #666; border-radius: 16px; cursor: pointer; background: #0b0b0c }
   #drop.over, #drop:hover { border-color: #e6739f; background: #1a0b11 }
   #drop .hover, #drop:hover .idle { display: none }
@@ -86,43 +97,87 @@
   <button id="camerabtn" hidden>Use camera</button>
   <div class="row"><button id="open">Open project</button><button id="saveproject" disabled>Save project</button></div>
   <input id="projectfile" type="file" accept=".json,application/json" hidden>
+  <input id="layerfile" type="file" accept="image/*" hidden>
   <label>Shape <select id="shape"><option value="round">Round frame</option><option value="cut">Cut-out</option></select></label>
   <label>Cut-out reach <input id="reach" type="range" min="0" max="255" value="0" disabled></label>
   <small>For cut-out: move right if parts are missing, left if background sneaks in.</small>
-  <label>Fuzz <input id="fuzz" type="range" min="0" max="2" step="0.1" value="1"></label>
-  <fieldset id="brushbox" disabled>
-    <legend>Fix the cut-out</legend>
-    <div class="row"><button id="toolmove" aria-pressed="true">Move</button><button id="toolkeep" aria-pressed="false">Keep</button><button id="toolerase" aria-pressed="false">Erase</button></div>
-    <label>Brush size <input id="brushsize" type="range" min="3" max="60" value="14"></label>
-    <button id="brushclear">Clear brush edits</button>
-    <small>Cut-out shape only. Keep paints parts back in, Erase paints them out. Scrolling and pinching still zoom; choose Move (or press Escape) to drag the picture.</small>
-  </fieldset>
-  <label>Background <span class="swatches">
-    <button id="bgblack" class="swatch" style="background:#000" aria-label="Black background"></button>
-    <button id="bgwhite" class="swatch" style="background:#fff" aria-label="White background"></button>
-    <input id="bg" type="color" value="#000000" aria-label="Background color"></span></label>
-  <label>Reduce motion <input id="calm" type="checkbox"></label>
-  <button id="add">Add text box</button>
-  <div class="row"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
-  <fieldset id="editor" hidden>
-    <legend>Selected text</legend>
-    <input id="text" type="text" aria-label="Text" maxlength="60">
-    <label>Font <select id="font"><option value="">Script (your device)</option><option>Dancing Script</option><option>Caveat</option><option>Playfair Display</option><option>Inter</option></select></label>
-    <label>Size <input id="size" type="range" min="0.1" max="0.7" step="0.02"></label>
-    <label>Rotate <input id="angle" type="range" min="-180" max="180" step="1" value="0"></label>
-    <label>Color <input id="colour" type="color"></label>
-    <button id="remove">Delete text box</button>
-  </fieldset>
-  <small>Scroll or pinch to zoom. Drag the picture to move around, or drag text to move it. Keys: arrows move the picture (or the selected text), + and - zoom, 0 resets, Ctrl+Z undoes.</small>
-  <button id="reset">Reset view</button>
-  <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
-  <label>PNG size <select id="scale"><option value="1">1x (screen size)</option><option value="2">2x</option><option value="4">4x</option></select></label>
-  <button id="png" disabled>Save picture (PNG)</button>
-  <button id="share" hidden disabled>Share picture</button>
-  <button id="video" disabled>Save video (6 s)</button>
-  <button id="html" disabled>Save animated page (HTML)</button>
-  <button id="install" hidden>Install as an app</button>
-  <small>First photo downloads about 70 MB of AI models. They are cached after that.</small>
+  <div class="row"><button id="reset">Reset view</button><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button></div>
+  <section id="save">
+    <details class="sub" data-key="saveopts"><summary>Save options</summary><div class="body">
+      <label>Save only the zoomed view <input id="crop" type="checkbox"></label>
+      <label>PNG size <select id="scale"><option value="1">1x (screen size)</option><option value="2">2x</option><option value="4">4x</option></select></label>
+    </div></details>
+    <button id="png" disabled>Save picture (PNG)</button>
+    <button id="share" hidden disabled>Share picture</button>
+    <button id="video" disabled>Save video (6 s)</button>
+    <button id="gif" disabled>Save GIF (6 s loop)</button>
+    <button id="html" disabled>Save animated page (HTML)</button>
+    <button id="install" hidden>Install as an app</button>
+    <small>First photo downloads about 70 MB of AI models. They are cached after that.</small>
+  </section>
+
+  <details class="group" data-key="look"><summary>Look</summary><div class="body">
+    <details class="sub" data-key="points"><summary>Points</summary><div class="body">
+      <label>Fuzz <input id="fuzz" type="range" min="0" max="2" step="0.1" value="1"></label>
+      <label>Point size <input id="psize" type="range" min="0.5" max="2" step="0.05" value="1"></label>
+      <label>Density <input id="density" type="range" min="0.2" max="1" step="0.05" value="1"></label>
+      <small>Density thins out the points; raise Point size to fill the gaps.</small>
+    </div></details>
+    <details class="sub" data-key="color"><summary>Color</summary><div class="body">
+      <label>Saturation <input id="sat" type="range" min="0" max="2" step="0.05" value="1"></label>
+      <label>Warmth <input id="warm" type="range" min="-1" max="1" step="0.05" value="0"></label>
+      <label>Brightness <input id="bright" type="range" min="0.5" max="1.5" step="0.05" value="1"></label>
+      <button id="resetcolor">Reset colors</button>
+      <small>Applies to photos, not to text.</small>
+    </div></details>
+    <details class="sub" data-key="background"><summary>Background</summary><div class="body">
+      <label>Background <span class="swatches">
+        <button id="bgblack" class="swatch" style="background:#000" aria-label="Black background"></button>
+        <button id="bgwhite" class="swatch" style="background:#fff" aria-label="White background"></button>
+        <input id="bg" type="color" value="#000000" aria-label="Background color"></span></label>
+    </div></details>
+  </div></details>
+
+  <details class="group" data-key="fix"><summary>Fix the cut-out</summary><div class="body">
+    <fieldset id="brushbox" class="plain" disabled>
+      <div class="row"><button id="toolmove" aria-pressed="true">Move</button><button id="toolkeep" aria-pressed="false">Keep</button><button id="toolerase" aria-pressed="false">Erase</button></div>
+      <label>Brush size <input id="brushsize" type="range" min="3" max="60" value="14"></label>
+      <button id="brushclear">Clear brush edits</button>
+      <small>Cut-out shape only. Keep paints parts back in, Erase paints them out. Scrolling and pinching still zoom; choose Move (or press Escape) to drag the picture.</small>
+    </fieldset>
+  </div></details>
+
+  <details class="group" id="g-text" data-key="text"><summary>Text</summary><div class="body">
+    <button id="add">Add text box</button>
+    <small>Select a text box to drag it, or use its corner handle to resize and its round handle to rotate.</small>
+    <fieldset id="editor" hidden>
+      <legend>Selected text</legend>
+      <input id="text" type="text" aria-label="Text" maxlength="60">
+      <label>Font <select id="font"><option value="">Script (your device)</option><option>Dancing Script</option><option>Caveat</option><option>Playfair Display</option><option>Inter</option></select></label>
+      <label>Size <input id="size" type="range" min="0.1" max="0.7" step="0.02"></label>
+      <label>Rotate <input id="angle" type="range" min="-180" max="180" step="1" value="0"></label>
+      <label>Color <input id="colour" type="color"></label>
+      <button id="remove">Delete text box</button>
+    </fieldset>
+  </div></details>
+
+  <details class="group" id="g-layers" data-key="layers"><summary>Extra photos</summary><div class="body">
+    <button id="addphoto" disabled>Add photo</button>
+    <small>Up to 2 more photos. The AI cuts out each one and puts it in front. Select it below or on the picture, then drag it, resize it with the corner handle, or rotate it with the round handle.</small>
+    <div id="layerlist" class="stack"></div>
+    <fieldset id="layerbox" hidden>
+      <legend>Selected photo</legend>
+      <label>Size <input id="lscale" type="range" min="0.1" max="3" step="0.05" value="0.6"></label>
+      <label>Rotate <input id="langle" type="range" min="-180" max="180" step="1" value="0"></label>
+      <button id="ldelete">Remove photo</button>
+    </fieldset>
+  </div></details>
+
+  <details class="group" data-key="view"><summary>View and motion</summary><div class="body">
+    <label>Reduce motion <input id="calm" type="checkbox"></label>
+    <small>Scroll or pinch to zoom. Drag the picture to move around. Keys: arrows move the picture (or the selected text or photo), + and - zoom, 0 resets, Ctrl+Z undoes.</small>
+  </div></details>
+
   <section id="faq">
     <h2>Questions and disclaimer</h2>
     <details><summary>Does it use AI?</summary>
@@ -150,12 +205,13 @@
 <script type="module">
 import { piece } from './piece.js';
 import { autoReach } from './depthcut.js';
+import { makeGif, toKeys } from './gif.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('gl'), art = piece(canvas);
 const say = message => { $('status').textContent = message; };
-const texts = [];
-let selected = null, source = null, busy = false;
+const texts = [], layers = [];
+let selected = null, selectedLayer = null, source = null, busy = false;
 const FONTS = ['Dancing Script', 'Caveat', 'Playfair Display', 'Inter'];
 const fontFile = name => 'fonts/' + name.toLowerCase().replace(/ /g, '-') + '.woff2';
 const loadFonts = list => Promise.all(list.filter(t => t.font).map(t => document.fonts.load(`110px "${t.font}"`)));
@@ -222,7 +278,8 @@ function redraw() {
   if (noBrush && brush.tool !== 'move') setTool('move');
   if (!source) return;
   source.edits.forEach((v, k) => { source.info.data[k * 4 + 2] = v; });   // brush edits ride in the blue channel
-  art.setPicture(source.rgb, source.info, { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) });
+  art.setPicture(source.rgb, source.info, { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value), density: Number($('density').value) });
+  applyLayers();
 }
 
 async function open(file, note = '') {
@@ -237,7 +294,7 @@ async function open(file, note = '') {
     if (noSubject) $('shape').value = 'round';
     redraw();
     $('drop').hidden = true;
-    for (const id of ['png', 'video', 'html', 'saveproject', 'share']) $(id).disabled = false;
+    for (const id of ['png', 'video', 'gif', 'html', 'saveproject', 'share']) $(id).disabled = false;
     say(next.small ? 'This photo is small, so the art will look soft. Use the original for more detail.'
       : noSubject ? 'No clear subject found, so the round frame is used.' : note);
   } catch (error) {
@@ -277,6 +334,8 @@ $('calm').onchange = e => setCalm(e.target.checked);
 function applySettings(s = {}) {
   if (['round', 'cut'].includes(s.shape)) $('shape').value = s.shape;
   $('fuzz').value = clamp(s.fuzz, 0, 2, 1);
+  $('density').value = clamp(s.density, 0.2, 1, 1);
+  setLook(s.look);
   if (['1', '2', '4'].includes(String(s.scale))) $('scale').value = String(s.scale);
   setBackground(s.background);
 }
@@ -287,7 +346,7 @@ let saveTimer;
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify({ shape: $('shape').value, fuzz: Number($('fuzz').value), background: $('bg').value, scale: $('scale').value, calm: calmChoice, texts })); } catch {}
+    try { localStorage.setItem(KEY, JSON.stringify({ shape: $('shape').value, fuzz: Number($('fuzz').value), background: $('bg').value, scale: $('scale').value, calm: calmChoice, density: Number($('density').value), look: { ...art.look }, texts })); } catch {}
   }, 300);
 }
 document.querySelector('aside').addEventListener('input', persist);
@@ -315,6 +374,17 @@ $('example').onclick = async () => {
     await open(new File([blob], 'example.jpg', { type: blob.type }), 'Example photo: "Cat portrait" by Anton Petrov, CC0, from Wikimedia Commons.');
   } catch { say('Could not load the example photo.'); }
 };
+// ---- look: point size and colors change live; density rebuilds the picture ----
+const LOOK = { psize: 'points', sat: 'sat', warm: 'warm', bright: 'bright' }, LOOK_DEFAULT = { points: 1, sat: 1, warm: 0, bright: 1 };
+function setLook(s = {}) {
+  for (const [id, key] of Object.entries(LOOK)) {
+    $(id).value = clamp(s?.[key], Number($(id).min), Number($(id).max), LOOK_DEFAULT[key]);
+    art.look[key] = Number($(id).value);
+  }
+}
+for (const id of Object.keys(LOOK)) $(id).oninput = () => { art.look[LOOK[id]] = Number($(id).value); };
+$('resetcolor').onclick = () => { setLook({ ...LOOK_DEFAULT, points: art.look.points }); persist(); };
+$('density').onchange = redraw;
 $('shape').onchange = redraw;
 $('fuzz').onchange = redraw;
 $('reach').onchange = redraw;
@@ -322,7 +392,7 @@ $('reach').onchange = redraw;
 // ---- undo ----
 const past = [], future = [];
 let last = { kind: '', at: 0 };
-const snap = () => ({ json: JSON.stringify({ texts, at: texts.indexOf(selected) }), src: source, edits: source?.edits });
+const snap = () => ({ json: JSON.stringify({ texts, at: texts.indexOf(selected) }), src: source, edits: source?.edits, layers: layers.map(l => ({ ...l })), sel: selectedLayer?.id });
 const buttons = () => { $('undo').disabled = !past.length; $('redo').disabled = !future.length; };
 // call before changing the text boxes; repeated changes of one kind within a second count as one step
 function remember(kind = '') {
@@ -335,6 +405,7 @@ function remember(kind = '') {
 async function restore(state) {
   const { texts: list, at } = JSON.parse(state.json);
   if (state.src && state.src === source && state.edits !== source.edits) { source.edits = state.edits; redraw(); }   // brush strokes undo too
+  if (state.layers) restoreLayers(state.layers, state.sel);
   texts.splice(0, texts.length, ...list);
   select(texts[at] || null);                            // before any await, so a quick second undo sees the right selection
   await loadFonts(texts); art.setTexts(texts); persist(); buttons();
@@ -348,7 +419,11 @@ $('redo').onclick = redo;
 function select(t) {
   selected = t;
   $('editor').hidden = !t;
-  if (t) for (const key of ['text', 'size', 'colour', 'font', 'angle']) $(key).value = t[key];
+  if (t) {
+    for (const key of ['text', 'size', 'colour', 'font', 'angle']) $(key).value = t[key];
+    if (selectedLayer) selectLayer(null);
+    $('g-text').open = true;                            // so a text picked on the picture is never hidden in a closed group
+  }
 }
 $('add').onclick = () => {
   const moved = art.cam.zoom !== 1 || art.cam.x || art.cam.y;   // zoomed or moved: put it where the user is looking
@@ -381,18 +456,24 @@ canvas.addEventListener('pointerdown', e => {
   if (!e.isPrimary && brush.stroke) { brush.stroke = null; showBrush(null); }   // a second finger means pinch, not paint
   if (!e.isPrimary || e.button) return;
   if (brush.tool !== 'move') { brush.stroke = [[e.clientX, e.clientY]]; showBrush([e.clientX, e.clientY]); return; }
+  const grab = handleAt(e.clientX, e.clientY);
+  if (grab) { drag = { ...grab, moved: false }; art.state.still = true; return; }
   const [x, y] = art.locate(e.clientX, e.clientY), t = art.textAt(x, y);
-  select(t || null);
-  if (!t) return;
-  drag = { t, dx: t.x - x, dy: t.y - y, moved: false };
-  art.state.still = true;
+  if (t) { select(t); drag = { kind: 'move', target: t, dx: t.x - x, dy: t.y - y, locate: art.locate, moved: false }; art.state.still = true; return; }
+  const l = art.layerAt(e.clientX, e.clientY, selectedLayer);
+  if (l) {
+    selectLayer(l);
+    const [lx, ly] = art.locateLayer(e.clientX, e.clientY);
+    drag = { kind: 'move', target: l, dx: l.x - lx, dy: l.y - ly, locate: art.locateLayer, moved: false };
+    art.state.still = true; return;
+  }
+  select(null); selectLayer(null);                      // empty space: nothing selected, and the drag moves the picture
 });
 canvas.addEventListener('pointermove', e => {
   if (brush.tool !== 'move' && e.isPrimary) { brush.stroke?.push([e.clientX, e.clientY]); showBrush([e.clientX, e.clientY]); }
   if (!drag || !e.isPrimary) return;
-  const [x, y] = art.locate(e.clientX, e.clientY);
   if (!drag.moved) { drag.moved = true; remember(); }
-  drag.t.x = x + drag.dx; drag.t.y = y + drag.dy;
+  dragTo(e.clientX, e.clientY);
 });
 for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, e => { if (e.isPrimary) { if (brush.stroke) commitStroke(type === 'pointerup'); if (drag?.moved) persist(); drag = null; art.state.still = false; } });
 $('reset').onclick = art.reset;
@@ -405,20 +486,61 @@ function setTool(tool) {
   canvas.style.cursor = tool === 'move' ? '' : 'crosshair';
   showBrush(null);
 }
-// the stroke so far, and a ring where the brush is; the picture itself is rebuilt when the stroke ends
-function showBrush(at) {
+// everything drawn over the picture: the brush ring and stroke, and the frame and handles of the selected text or photo
+function showBrush(at) { brush.at = at; }
+function drawOverlay() {
   const ratio = devicePixelRatio || 1, w = overlay.clientWidth, h = overlay.clientHeight;
   if (overlay.width !== Math.round(w * ratio) || overlay.height !== Math.round(h * ratio)) { overlay.width = Math.round(w * ratio); overlay.height = Math.round(h * ratio); }
   pen.setTransform(ratio, 0, 0, ratio, 0, 0); pen.clearRect(0, 0, w, h);
-  if (brush.tool === 'move' || !at) return;
-  const box = overlay.getBoundingClientRect(), r = Number($('brushsize').value) * art.pixelScale(), local = ([x, y]) => [x - box.left, y - box.top];
+  const box = overlay.getBoundingClientRect(), local = ([x, y]) => [x - box.left, y - box.top], frame = brush.tool === 'move' ? frameOfSelection() : null;
   pen.lineCap = pen.lineJoin = 'round';
+  if (frame) {
+    pen.strokeStyle = '#fff'; pen.fillStyle = '#e6739f'; pen.lineWidth = 1.5; pen.setLineDash([5, 4]);
+    pen.beginPath(); frame.corners.forEach((p, n) => n ? pen.lineTo(...local(p)) : pen.moveTo(...local(p))); pen.closePath(); pen.stroke();
+    pen.setLineDash([]);
+    pen.beginPath(); pen.moveTo(...local(frame.top)); pen.lineTo(...local(frame.knob)); pen.stroke();
+    pen.beginPath(); pen.arc(...local(frame.knob), 7, 0, 2 * Math.PI); pen.fill(); pen.stroke();
+    const [sx, sy] = local(frame.corner);
+    pen.fillRect(sx - 6, sy - 6, 12, 12); pen.strokeRect(sx - 6, sy - 6, 12, 12);
+  }
+  if (brush.tool === 'move' || !brush.at) return;
+  const r = Number($('brushsize').value) * art.pixelScale();
   if (brush.stroke) {
     pen.strokeStyle = brush.tool === 'keep' ? 'rgba(80,200,120,.45)' : 'rgba(230,70,70,.45)'; pen.lineWidth = r * 2;
     pen.beginPath(); brush.stroke.forEach((p, n) => n ? pen.lineTo(...local(p)) : pen.moveTo(...local(p)));
     pen.lineTo(...local(brush.stroke.at(-1))); pen.stroke();
   }
-  pen.strokeStyle = '#fff'; pen.lineWidth = 1.5; pen.beginPath(); pen.arc(...local(at), r, 0, 2 * Math.PI); pen.stroke();
+  pen.strokeStyle = '#fff'; pen.lineWidth = 1.5; pen.beginPath(); pen.arc(...local(brush.at), r, 0, 2 * Math.PI); pen.stroke();
+}
+requestAnimationFrame(function overlayTick() { requestAnimationFrame(overlayTick); drawOverlay(); });
+
+// handles of the selected text or photo: a square at the corner scales, the round knob above rotates
+const KNOB = 26;
+function frameOfSelection() {
+  const target = selected || selectedLayer, box = target && (selected ? art.textBox(target) : art.layerBox(target));
+  if (!box) return null;
+  const [cx, cy] = box.centre, [tx, ty] = box.top, d = Math.hypot(tx - cx, ty - cy) || 1;
+  return { target, isText: !!selected, ...box, knob: [tx + (tx - cx) / d * KNOB, ty + (ty - cy) / d * KNOB] };
+}
+function handleAt(x, y) {
+  const f = frameOfSelection();
+  if (!f) return null;
+  const near = p => Math.hypot(x - p[0], y - p[1]) < 14, base = { target: f.target, isText: f.isText, centre: f.centre };
+  if (near(f.knob)) return { kind: 'rotate', ...base };
+  if (near(f.corner)) return { kind: 'scale', ...base, far: Math.hypot(x - f.centre[0], y - f.centre[1]) || 1, start: f.isText ? f.target.size : f.target.scale };
+  return null;
+}
+function dragTo(cx, cy) {
+  const d = drag, t = d.target;
+  if (d.kind === 'move') { const [x, y] = d.locate(cx, cy); t.x = x + d.dx; t.y = y + d.dy; }
+  else if (d.kind === 'scale') {
+    const f = Math.hypot(cx - d.centre[0], cy - d.centre[1]) / d.far;
+    if (d.isText) { t.size = clamp(d.start * f, 0.1, 0.7, t.size); art.setTexts(texts); $('size').value = t.size; }
+    else { t.scale = clamp(d.start * f, 0.1, 3, t.scale); $('lscale').value = t.scale; }
+  } else {
+    t.angle = Math.round(Math.atan2(cx - d.centre[0], d.centre[1] - cy) * 180 / Math.PI);   // 0 = knob straight up, clockwise positive
+    $(d.isText ? 'angle' : 'langle').value = t.angle;
+  }
 }
 function commitStroke(apply) {
   const points = brush.stroke; brush.stroke = null; showBrush(null);
@@ -444,6 +566,64 @@ for (const tool of ['move', 'keep', 'erase']) $('tool' + tool).onclick = () => s
 $('brushclear').onclick = () => { if (!source) return; remember(); source.edits = new Uint8Array(source.edits.length); redraw(); };
 canvas.addEventListener('pointerleave', () => { if (!brush.stroke) showBrush(null); });
 
+// ---- extra photos: cut out by the AI, placed in front of the picture, moved like text ----
+const MAX_LAYERS = 2;
+let nextId = 1;
+const layerOptions = () => ({ fuzz: Number($('fuzz').value), density: Number($('density').value) });
+function applyLayers() { art.setLayers(layers, layerOptions()); refreshLayerUI(); }
+function selectLayer(l) {
+  selectedLayer = l;
+  if (l) { if (selected) select(null); $('g-layers').open = true; }
+  refreshLayerUI();
+}
+function refreshLayerUI() {
+  $('layerlist').replaceChildren(...layers.map(l => {
+    const button = document.createElement('button');
+    button.textContent = l.name; button.setAttribute('aria-pressed', l === selectedLayer);
+    button.onclick = () => selectLayer(l === selectedLayer ? null : l);
+    return button;
+  }));
+  $('layerbox').hidden = !selectedLayer;
+  if (selectedLayer) { $('lscale').value = selectedLayer.scale; $('langle').value = selectedLayer.angle; }
+  $('addphoto').disabled = !source || layers.length >= MAX_LAYERS;
+}
+function restoreLayers(list, sel) {                     // keep the objects of photos that still exist, so their points are not rebuilt
+  const byId = new Map(layers.map(l => [l.id, l]));
+  layers.splice(0, layers.length, ...list.map(s => byId.has(s.id) ? Object.assign(byId.get(s.id), s) : { ...s }));
+  selectedLayer = layers.find(l => l.id === sel) || null;
+  applyLayers();
+}
+async function addLayer(file) {
+  if (!file || busy || !source || layers.length >= MAX_LAYERS) return;
+  busy = true;
+  try {
+    const next = await analyse(file);
+    if (next.found < 0.02 && !next.reach) throw new Error('no clear subject found, so it was not added.');
+    remember();
+    const layer = { id: nextId++, name: String(file.name || 'Photo').slice(0, 30), rgb: next.rgb, info: next.info, reach: next.reach, x: 0, y: 0, scale: 0.6, angle: 0 };
+    layers.push(layer); selectLayer(layer); applyLayers();
+    say(next.small ? 'This photo is small, so it will look soft.' : '');
+  } catch (error) {
+    console.error(error);
+    say(`Could not add that photo: ${error.message}`);
+  } finally {
+    busy = false;
+    $('layerfile').value = '';
+  }
+}
+$('addphoto').onclick = () => $('layerfile').click();
+$('layerfile').onchange = e => addLayer(e.target.files[0]);
+for (const [id, key] of [['lscale', 'scale'], ['langle', 'angle']]) $(id).oninput = e => {
+  if (!selectedLayer) return;
+  remember(id);
+  selectedLayer[key] = Number(e.target.value);
+};
+$('ldelete').onclick = () => {
+  if (!selectedLayer) return;
+  remember();
+  layers.splice(layers.indexOf(selectedLayer), 1); selectLayer(null); applyLayers();
+};
+
 // ---- keyboard ----
 addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
@@ -458,6 +638,7 @@ addEventListener('keydown', e => {
   if (arrow) {
     e.preventDefault();
     if (selected) { remember('nudge'); selected.x += arrow[0] * 0.01 * step; selected.y += arrow[1] * 0.01 * step; persist(); }
+    else if (selectedLayer) { remember('nudge'); selectedLayer.x += arrow[0] * 0.01 * step; selectedLayer.y += arrow[1] * 0.01 * step; }
     else art.pan(-arrow[0] * 60 * step, arrow[1] * 60 * step);
   } else if (key === '+' || key === '=') art.zoom(1.25);
   else if (key === '-' || key === '_') art.zoom(0.8);
@@ -510,11 +691,40 @@ $('video').onclick = () => {
   setTimeout(() => recorder.stop(), 6000);
 };
 
+// GIF: 90 frames at 480 px wide, drawn at set times so the loop joins up (the engine's "loop" mode makes every sway fit 6 s)
+$('gif').onclick = async () => {
+  if (art.state.calm) return say('Reduce motion is on, so a GIF would show a still picture. Untick it to record.');
+  const W = 480, FRAMES = 90, FPS = 15, wasWhole = art.state.whole;
+  $('gif').disabled = true;
+  try {
+    art.state.whole = !$('crop').checked; art.state.loop = true;
+    const H = Math.max(1, Math.round(W * canvas.clientHeight / canvas.clientWidth)), flat = makeCanvas(W, H), g = flat.getContext('2d', { willReadFrequently: true });
+    g.imageSmoothingQuality = 'high';
+    const keys = [], delays = [];
+    for (let i = 0; i < FRAMES; i++) {
+      art.frame(i / FRAMES * 6000);                     // draw at this moment, then copy it down to GIF size
+      g.drawImage(canvas, 0, 0, W, H);
+      keys.push(toKeys(g.getImageData(0, 0, W, H).data));
+      delays.push(Math.round((i + 1) * 100 / FPS) - Math.round(i * 100 / FPS));   // 6 or 7 hundredths, 6 s in all
+      if (i % 6 === 5) { say(`Making the GIF: ${Math.round(i / FRAMES * 100)}%`); await new Promise(r => setTimeout(r)); }
+    }
+    say('Making the GIF: finishing...'); await new Promise(r => setTimeout(r));
+    download(makeGif(keys, W, H, delays), 'pointbloom.gif'); say('');
+  } catch (error) {
+    console.error(error); say('Could not make the GIF.');
+  } finally {
+    art.state.whole = wasWhole; art.state.loop = false; art.frame(performance.now());
+    $('gif').disabled = false;
+  }
+};
+
 // the saved page carries the photo, the AI result, the text and the drawing code; it needs no network
 const toURL = data => { const c = makeCanvas(data.width, data.height); c.getContext('2d').putImageData(data, 0, 0); return c.toDataURL('image/png'); };
 const capture = () => ({
   rgb: toURL(source.rgb), info: toURL(source.info), texts, background: $('bg').value,
-  options: { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value) },
+  options: { round: $('shape').value === 'round', fuzz: Number($('fuzz').value), reach: Number($('reach').value), density: Number($('density').value) },
+  look: { ...art.look },
+  layers: layers.map(l => ({ name: l.name, rgb: toURL(l.rgb), info: toURL(l.info), reach: l.reach, x: l.x, y: l.y, scale: l.scale, angle: l.angle })),
 });
 async function pageSource() {
   const saved = { ...capture(), view: $('crop').checked ? art.cam : null };
@@ -542,6 +752,10 @@ const read = async src => {
 };
 const art = piece(document.querySelector('canvas'));
 art.setPicture(await read(saved.rgb), await read(saved.info), saved.options);
+const extra = [];
+for (const l of saved.layers || []) extra.push({ ...l, rgb: await read(l.rgb), info: await read(l.info) });
+art.setLayers(extra, saved.options);
+Object.assign(art.look, saved.look);
 art.setBackground(saved.background);
 await Promise.all(saved.texts.filter(t => t.font).map(t => document.fonts.load('110px "' + t.font + '"')));
 art.setTexts(saved.texts);
@@ -567,17 +781,24 @@ async function openProject(file) {
     };
     const rgb = await read(data.rgb), info = await read(data.info);
     if (rgb.width !== info.width || rgb.height !== info.height || rgb.width * rgb.height > 4e6) throw new Error('the pictures in the file do not fit together.');
-    const o = data.options ?? {}, list = cleanTexts(data.texts);
+    const o = data.options ?? {}, list = cleanTexts(data.texts), incoming = [];
+    for (const l of (Array.isArray(data.layers) ? data.layers : []).slice(0, MAX_LAYERS)) {
+      const lr = await read(l?.rgb), li = await read(l?.info);
+      if (lr.width !== li.width || lr.height !== li.height || lr.width * lr.height > 4e6) throw new Error('the pictures in the file do not fit together.');
+      incoming.push({ id: nextId++, name: String(l.name ?? 'Photo').slice(0, 30), rgb: lr, info: li, reach: clamp(l.reach, 0, 255, 0),
+        x: clamp(l.x, -5, 5, 0), y: clamp(l.y, -5, 5, 0), scale: clamp(l.scale, 0.1, 3, 0.6), angle: clamp(l.angle, -180, 180, 0) });
+    }
     await loadFonts(list);
     remember();                                         // opening a project can be undone for the text boxes
-    applySettings({ shape: o.round === false ? 'cut' : 'round', fuzz: o.fuzz, background: data.background });
+    applySettings({ shape: o.round === false ? 'cut' : 'round', fuzz: o.fuzz, background: data.background, density: o.density, look: data.look });
     const edits = new Uint8Array(info.width * info.height).map((_, k) => [1, 2].includes(info.data[k * 4 + 2]) ? info.data[k * 4 + 2] : 0);
     source = { rgb, info, edits };
     $('reach').value = clamp(o.reach, 0, 255, 0);
     texts.splice(0, texts.length, ...list);
-    art.setTexts(texts); select(null); art.reset(); redraw(); persist();
+    layers.splice(0, layers.length, ...incoming);
+    art.setTexts(texts); select(null); selectLayer(null); art.reset(); redraw(); persist();
     $('drop').hidden = true;
-    for (const id of ['png', 'video', 'html', 'saveproject', 'share']) $(id).disabled = false;
+    for (const id of ['png', 'video', 'gif', 'html', 'saveproject', 'share']) $(id).disabled = false;
     say('');
   } catch (error) {
     console.error(error);
@@ -589,6 +810,15 @@ async function openProject(file) {
 }
 
 $('html').onclick = async () => download(new Blob([await pageSource()], { type: 'text/html' }), 'pointbloom.html');
+
+// ---- sidebar groups: remember which are open ----
+const UI_KEY = 'pointbloom.ui';
+let openGroups = {};
+try { openGroups = JSON.parse(localStorage.getItem(UI_KEY)) || {}; } catch {}
+for (const d of document.querySelectorAll('details[data-key]')) {
+  if (typeof openGroups[d.dataset.key] === 'boolean') d.open = openGroups[d.dataset.key];
+  d.addEventListener('toggle', () => { openGroups[d.dataset.key] = d.open; try { localStorage.setItem(UI_KEY, JSON.stringify(openGroups)); } catch {} });
+}
 
 // ---- camera: a live preview inside the page ----
 let stream;
