@@ -634,6 +634,7 @@ addEventListener('keydown', e => {
     return;
   }
   if (mod || e.altKey || e.target.closest('input, select, textarea')) return;
+  if (key === 'delete' && selected) { e.preventDefault(); $('remove').click(); return; }   // same as the Delete text box button
   const step = e.shiftKey ? 5 : 1, arrow = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, 1], arrowdown: [0, -1] }[key];
   if (arrow) {
     e.preventDefault();
