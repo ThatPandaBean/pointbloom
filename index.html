@@ -44,8 +44,8 @@
   #status:empty { display: none }
   aside { width: 270px; background: #121214; display: flex; flex-direction: column; min-height: 0 }
   #side { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px }
-  h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 10px }
-  h1 img { border-radius: 8px }
+  h1 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; line-height: 1 }
+  h1 .logo { flex: none }
   button, select, input[type=text] { font: inherit; color: inherit; background: #222227; border: 1px solid #444; border-radius: 8px; padding: 8px }
   button { cursor: pointer }
   button:disabled { opacity: .4; cursor: default }
@@ -97,7 +97,7 @@
 </main>
 <aside>
   <div id="side">
-  <h1><img src="icon-192.png" alt="" width="32" height="32">pointbloom</h1>
+  <h1><svg class="logo" viewBox="-50 -50 100 100" width="30" height="30" aria-hidden="true"><g fill="#f4a6c3"><ellipse cx="0" cy="-24" rx="11" ry="21" transform="rotate(30)"/><ellipse cx="0" cy="-24" rx="11" ry="21" transform="rotate(90)"/><ellipse cx="0" cy="-24" rx="11" ry="21" transform="rotate(150)"/><ellipse cx="0" cy="-24" rx="11" ry="21" transform="rotate(210)"/><ellipse cx="0" cy="-24" rx="11" ry="21" transform="rotate(270)"/><ellipse cx="0" cy="-24" rx="11" ry="21" transform="rotate(330)"/></g><g fill="#e6739f"><ellipse cx="0" cy="-25" rx="12" ry="22" transform="rotate(0)"/><ellipse cx="0" cy="-25" rx="12" ry="22" transform="rotate(60)"/><ellipse cx="0" cy="-25" rx="12" ry="22" transform="rotate(120)"/><ellipse cx="0" cy="-25" rx="12" ry="22" transform="rotate(180)"/><ellipse cx="0" cy="-25" rx="12" ry="22" transform="rotate(240)"/><ellipse cx="0" cy="-25" rx="12" ry="22" transform="rotate(300)"/></g><circle r="11" fill="#fbe3b0"/></svg>pointbloom</h1>
   <div class="row"><button id="choose">Choose photo</button><button id="example">Try an example</button></div>
   <button id="camerabtn" hidden>Use camera</button>
   <div class="row"><button id="open">Open project</button><button id="saveproject" disabled>Save project</button></div>
